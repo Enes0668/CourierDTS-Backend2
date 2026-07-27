@@ -1,12 +1,13 @@
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Identity.Web;
 using CourierDTS.Auth;
 using CourierDTS.Data;
 using NLog;
 using NLog.Web;
+using SqlKata.Compilers;
+using SqlKata.Execution;
 
 var logger = LogManager.Setup().LoadConfigurationFromAppSettings().GetCurrentClassLogger();
 logger.Debug("Starting up CourierDTS");
@@ -25,8 +26,21 @@ try
     builder.Services.AddControllers()
         .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
-    builder.Services.AddDbContext<AppDbContext>(options =>
-        options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")));
+    builder.Services.AddSingleton<IDbConnectionFactory, NpgsqlConnectionFactory>();
+    builder.Services.AddScoped(sp =>
+    {
+        var connectionFactory = sp.GetRequiredService<IDbConnectionFactory>();
+        var connection = connectionFactory.CreateOpenConnection();
+        return new QueryFactory(connection, new PostgresCompiler());
+    });
+
+    // Repository pattern yerine MediatR: her endpoint'in iş mantığı ve Dapper/SqlKata
+    // sorguları kendi Handler sınıfında izole (bkz. Features/ klasörü). Controller
+    // sadece HTTP <-> Command/Query çevirisi yapıyor.
+    builder.Services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(typeof(Program).Assembly));
+
+    // KVKK: ham GPS konum kayıtları 90 gün sonunda otomatik silinir.
+    builder.Services.AddHostedService<TelemetryRetentionService>();
 
     // Frontend henüz hangi adreste çalışacak netleşmedi - şimdilik her origin'e izin
     // veriyoruz, üretime geçerken belirli adres(ler)e kısıtlanmalı.
@@ -41,6 +55,10 @@ try
     });
 
     var app = builder.Build();
+
+    await DbSchemaInitializer.ApplyAsync(
+        app.Services.GetRequiredService<IDbConnectionFactory>(),
+        app.Services.GetRequiredService<ILogger<Program>>());
 
     // Configure the HTTP request pipeline.
 
@@ -67,14 +85,17 @@ try
             (path == "/api/locations" && method == "POST") ||
             (path.StartsWith("/api/locations/") && (method == "PUT" || method == "DELETE")) ||
             path == "/api/telemetry" ||
-            path == "/api/packagehistories";
+            path == "/api/packagehistories" ||
+            path == "/api/journeys";
 
         // Kurye mobil uygulamasına/simulator-bot'a özel.
         var requiresCourier =
             path == "/api/packages/mypackages" ||
             path == "/api/packages/syncactions" ||
             path == "/api/journeys/start" ||
-            path == "/api/telemetry/batch";
+            (path.StartsWith("/api/journeys/") && path.EndsWith("/complete")) ||
+            path == "/api/telemetry/batch" ||
+            path == "/api/courier/active";
 
         if (requiresAdmin || requiresCourier)
         {
@@ -83,9 +104,14 @@ try
                 ? authHeader["Bearer ".Length..]
                 : null;
 
-            var requiredRole = requiresAdmin ? "admin" : "courier";
+            // Kurye-korumalı rotalarda admin token'ı da kabul ediliyor - "kriz anında
+            // kurye adına manuel müdahale" (3. Kullanıcı Rolleri ve Yetkiler) için.
+            // Admin-korumalı rotalarda ise sadece admin geçerli.
+            var isAuthorized = requiresAdmin
+                ? SessionStore.IsValidForRole(token, "admin")
+                : SessionStore.IsValidForAnyRole(token, "courier", "admin");
 
-            if (!SessionStore.IsValidForRole(token, requiredRole))
+            if (!isAuthorized)
             {
                 context.Response.StatusCode = StatusCodes.Status401Unauthorized;
                 await context.Response.WriteAsync("Giriş yapmanız gerekiyor.");

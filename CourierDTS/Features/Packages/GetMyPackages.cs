@@ -1,0 +1,27 @@
+using MediatR;
+using SqlKata.Execution;
+using CourierDTS.Models;
+
+namespace CourierDTS.Features.Packages
+{
+    public record GetMyPackagesQuery(int CourierId) : IRequest<IEnumerable<Material>>;
+
+    public class GetMyPackagesHandler : IRequestHandler<GetMyPackagesQuery, IEnumerable<Material>>
+    {
+        private readonly QueryFactory _db;
+
+        public GetMyPackagesHandler(QueryFactory db)
+        {
+            _db = db;
+        }
+
+        public async Task<IEnumerable<Material>> Handle(GetMyPackagesQuery request, CancellationToken cancellationToken)
+        {
+            return await _db.Query("Materials")
+                .Where("AssignedCourierId", request.CourierId)
+                .Where("Status", "<>", (int)PackageStatus.Delivered)
+                .Where("Status", "<>", (int)PackageStatus.Cancelled)
+                .GetAsync<Material>(cancellationToken: cancellationToken);
+        }
+    }
+}

@@ -25,5 +25,15 @@ namespace CourierDTS.Auth
 
             return _sessions.TryGetValue(token, out var session) && session.Role == role;
         }
+
+        // Kriz anında admin, kurye adına manuel müdahale edebilsin diye - kurye-korumalı
+        // rotalarda tek bir rol yerine birden fazla rolün kabul edilmesi gerekebiliyor.
+        public static bool IsValidForAnyRole(string? token, params string[] roles)
+        {
+            if (token == null)
+                return false;
+
+            return _sessions.TryGetValue(token, out var session) && roles.Contains(session.Role);
+        }
     }
 }

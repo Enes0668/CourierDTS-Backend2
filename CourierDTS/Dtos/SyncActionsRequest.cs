@@ -13,6 +13,12 @@ namespace CourierDTS.Dtos
     public class SyncActionItem
     {
         public int PackageId { get; set; }
+
+        // Bu eylemin fiilen yapıldığı lokasyon (ör. hastanenin/deponun kendi
+        // QR/barkodu okutularak elde edilir) - Merkezi Doğrulama (API Validation)
+        // için sunucu bunu Package.PickupLocId/DropoffLocId ile karşılaştırır.
+        public int LocationId { get; set; }
+
         public PackageActionType ActionType { get; set; }
         public DateTime ActionTime { get; set; }
         public string? Notes { get; set; }

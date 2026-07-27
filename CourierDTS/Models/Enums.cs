@@ -1,5 +1,13 @@
 namespace CourierDTS.Models
 {
+    // Users.Role - Admin ve Courier artık tek bir Users tablosunda/User sınıfında
+    // tutuluyor, bu alan ikisini birbirinden ayırıyor.
+    public enum UserRole
+    {
+        Admin,
+        Courier
+    }
+
     // Journeys.Status
     public enum JourneyStatus
     {

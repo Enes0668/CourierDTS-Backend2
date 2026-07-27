@@ -35,5 +35,9 @@ namespace CourierDTS.Dtos
         public double Lat { get; set; }
         public double Lng { get; set; }
         public DateTime Timestamp { get; set; }
+
+        // Android'deki sahte konum (mock location) uygulamalarını engellemek için -
+        // true olan noktalar sistemde şüpheli olarak işaretlenir (bkz. GPS_Log.IsSuspicious).
+        public bool IsFromMockProvider { get; set; }
     }
 }

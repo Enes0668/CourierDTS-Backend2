@@ -1,14 +1,19 @@
-using Microsoft.AspNetCore.Authorization;
+using MediatR;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using CourierDTS.Auth;
-using CourierDTS.Data;
 using CourierDTS.Dtos;
-using CourierDTS.Models;
+using CourierDTS.Features.Auth;
+using CourierDTS.Features.Couriers;
+using CourierDTS.Features.Journeys;
+using CourierDTS.Features.Locations;
+using CourierDTS.Features.Packages;
+using CourierDTS.Features.Telemetry;
 
 namespace CourierDTS.Controllers
 {
     // Mühendisin isteği: katmanlara/ayrı controller'lara bölmeden, tüm endpoint'ler tek yerde.
+    // Repository Design Pattern yerine MediatR: her endpoint'in iş mantığı ve
+    // Dapper/SqlKata sorguları kendi Handler sınıfında izole (bkz. Features/).
+    // Controller sadece HTTP <-> Command/Query çevirisi yapıyor.
     // TODO: Azure AD gerçek değerlerle kurulunca [Authorize] geri açılmalı
     // (Program.cs'teki geçici X-Demo-Key middleware'i de kaldırılmalı).
     [ApiController]
@@ -16,72 +21,59 @@ namespace CourierDTS.Controllers
     // [Authorize]
     public class ApiController : ControllerBase
     {
-        private readonly AppDbContext _db;
-        private readonly ILogger<ApiController> _logger;
+        private readonly IMediator _mediator;
 
-        public ApiController(AppDbContext db, ILogger<ApiController> logger)
+        public ApiController(IMediator mediator)
         {
-            _db = db;
-            _logger = logger;
+            _mediator = mediator;
         }
 
         // İlkel giriş kontrolü - gerçek auth (Azure AD) gelince kaldırılacak.
         [HttpPost("admin/login")]
         public async Task<IActionResult> AdminLogin(AdminLoginRequest request)
         {
-            var admin = await _db.Admins.FirstOrDefaultAsync(a => a.Name == request.Name);
-            if (admin == null || !PasswordHasher.Verify(request.Password, admin.PasswordHash))
-            {
-                _logger.LogWarning("Admin login failed for name {Name}", request.Name);
+            var result = await _mediator.Send(new AdminLoginCommand(request.Username, request.Password));
+            if (result == null)
                 return Unauthorized();
-            }
 
-            var token = SessionStore.CreateSession("admin", admin.Id);
-
-            _logger.LogInformation("Admin {Name} logged in", admin.Name);
-            return Ok(new { adminId = admin.Id, name = admin.Name, token });
+            return Ok(new { adminId = result.UserId, username = result.Username, fullName = result.FullName, token = result.Token });
         }
 
         // İlkel giriş kontrolü - gerçek auth (Azure AD/cihaz bazlı) gelince kaldırılacak.
         [HttpPost("courier/login")]
         public async Task<IActionResult> CourierLogin(CourierLoginRequest request)
         {
-            var courier = await _db.Couriers.FirstOrDefaultAsync(c => c.Name == request.Name);
-            if (courier == null || !PasswordHasher.Verify(request.Password, courier.PasswordHash))
-            {
-                _logger.LogWarning("Courier login failed for name {Name}", request.Name);
+            var result = await _mediator.Send(new CourierLoginCommand(request.Username, request.Password));
+            if (result == null)
                 return Unauthorized();
-            }
 
-            var token = SessionStore.CreateSession("courier", courier.Id);
+            return Ok(new { courierId = result.UserId, username = result.Username, fullName = result.FullName, token = result.Token });
+        }
 
-            _logger.LogInformation("Courier {Name} logged in", courier.Name);
-            return Ok(new { courierId = courier.Id, name = courier.Name, token });
+        // Kurye kendi vardiya durumunu (online/offline) değiştirir - mobil app
+        // uygulamayı açtığında/kapattığında bunu çağırır. Admin panelinden değil,
+        // kuryenin kendi cihazından tetiklenir.
+        [HttpPut("courier/active")]
+        public async Task<IActionResult> SetCourierActive(SetCourierActiveRequest request)
+        {
+            var found = await _mediator.Send(new SetCourierActiveCommand(request.CourierId, request.IsActive));
+            if (!found)
+                return NotFound();
+
+            return Ok(new { courierId = request.CourierId, isActive = request.IsActive });
         }
 
         [HttpGet("locations")]
         public async Task<IActionResult> GetLocations()
         {
-            var locations = await _db.Locations.ToListAsync();
-            return Ok(locations);
+            return Ok(await _mediator.Send(new GetLocationsQuery()));
         }
 
         [HttpPost("locations")]
         public async Task<IActionResult> CreateLocation(LocationRequest request)
         {
-            var location = new Location
-            {
-                Name = request.Name,
-                Latitude = request.Latitude,
-                Longitude = request.Longitude,
-                ContactPerson = request.ContactPerson,
-                ContactPhone = request.ContactPhone
-            };
-
-            _db.Locations.Add(location);
-            await _db.SaveChangesAsync();
-
-            _logger.LogInformation("Location {LocationId} created ({Name})", location.Id, location.Name);
+            var location = await _mediator.Send(new CreateLocationCommand(
+                request.Name, request.Address, request.Latitude, request.Longitude, request.ContactPerson, request.ContactPhone));
 
             return StatusCode(201, location);
         }
@@ -89,19 +81,11 @@ namespace CourierDTS.Controllers
         [HttpPut("locations/{id}")]
         public async Task<IActionResult> UpdateLocation(int id, LocationRequest request)
         {
-            var location = await _db.Locations.FindAsync(id);
+            var location = await _mediator.Send(new UpdateLocationCommand(
+                id, request.Name, request.Address, request.Latitude, request.Longitude, request.ContactPerson, request.ContactPhone));
+
             if (location == null)
                 return NotFound();
-
-            location.Name = request.Name;
-            location.Latitude = request.Latitude;
-            location.Longitude = request.Longitude;
-            location.ContactPerson = request.ContactPerson;
-            location.ContactPhone = request.ContactPhone;
-
-            await _db.SaveChangesAsync();
-
-            _logger.LogInformation("Location {LocationId} updated", location.Id);
 
             return Ok(location);
         }
@@ -109,14 +93,9 @@ namespace CourierDTS.Controllers
         [HttpDelete("locations/{id}")]
         public async Task<IActionResult> DeleteLocation(int id)
         {
-            var location = await _db.Locations.FindAsync(id);
-            if (location == null)
+            var deleted = await _mediator.Send(new DeleteLocationCommand(id));
+            if (!deleted)
                 return NotFound();
-
-            _db.Locations.Remove(location);
-            await _db.SaveChangesAsync();
-
-            _logger.LogInformation("Location {LocationId} deleted", id);
 
             return NoContent();
         }
@@ -126,110 +105,42 @@ namespace CourierDTS.Controllers
         [HttpGet("couriers")]
         public async Task<IActionResult> GetCouriers()
         {
-            var couriers = await _db.Couriers
-                .Select(c => new
-                {
-                    c.Id,
-                    c.Name,
-                    c.Surname,
-                    c.Sex,
-                    c.DateOfBirth,
-                    c.Phone,
-                    c.IsActive,
-                    c.LastLat,
-                    c.LastLng,
-                    c.ActiveVehicleId
-                })
-                .ToListAsync();
-
-            return Ok(couriers);
+            return Ok(await _mediator.Send(new GetCouriersQuery()));
         }
 
         [HttpPost("couriers")]
         public async Task<IActionResult> CreateCourier(CreateCourierRequest request)
         {
-            var courier = new Courier
-            {
-                Name = request.Name,
-                Surname = request.Surname,
-                Sex = request.Sex,
-                DateOfBirth = request.DateOfBirth,
-                Phone = request.Phone,
-                ActiveVehicleId = request.ActiveVehicleId,
-                IsActive = false,
-                PasswordHash = PasswordHasher.Hash(request.Password)
-            };
+            var courier = await _mediator.Send(new CreateCourierCommand(
+                request.Username, request.FullName, request.Sex, request.DateOfBirth, request.Phone, request.ActiveVehicleId, request.Password));
 
-            _db.Couriers.Add(courier);
-            await _db.SaveChangesAsync();
-
-            _logger.LogInformation("Courier {CourierId} created ({Name} {Surname})", courier.Id, courier.Name, courier.Surname);
-
-            return StatusCode(201, new
-            {
-                courier.Id,
-                courier.Name,
-                courier.Surname,
-                courier.Sex,
-                courier.DateOfBirth,
-                courier.Phone,
-                courier.IsActive,
-                courier.ActiveVehicleId
-            });
+            return StatusCode(201, courier);
         }
 
         [HttpPut("couriers/{id}")]
         public async Task<IActionResult> UpdateCourier(int id, UpdateCourierRequest request)
         {
-            var courier = await _db.Couriers.FindAsync(id);
+            var courier = await _mediator.Send(new UpdateCourierCommand(
+                id, request.Username, request.FullName, request.Sex, request.DateOfBirth, request.Phone, request.ActiveVehicleId));
+
             if (courier == null)
                 return NotFound();
 
-            courier.Name = request.Name;
-            courier.Surname = request.Surname;
-            courier.Sex = request.Sex;
-            courier.DateOfBirth = request.DateOfBirth;
-            courier.Phone = request.Phone;
-            courier.ActiveVehicleId = request.ActiveVehicleId;
-
-            await _db.SaveChangesAsync();
-
-            _logger.LogInformation("Courier {CourierId} updated", courier.Id);
-
-            return Ok(new
-            {
-                courier.Id,
-                courier.Name,
-                courier.Surname,
-                courier.Sex,
-                courier.DateOfBirth,
-                courier.Phone,
-                courier.IsActive,
-                courier.ActiveVehicleId
-            });
+            return Ok(courier);
         }
 
         [HttpDelete("couriers/{id}")]
         public async Task<IActionResult> DeleteCourier(int id)
         {
-            var courier = await _db.Couriers.FindAsync(id);
-            if (courier == null)
-                return NotFound();
+            var outcome = await _mediator.Send(new DeleteCourierCommand(id));
 
-            try
+            return outcome switch
             {
-                _db.Couriers.Remove(courier);
-                await _db.SaveChangesAsync();
-            }
-            catch (DbUpdateException)
-            {
+                DeleteCourierOutcome.NotFound => NotFound(),
                 // İlişkili kayıtları varsa (paket, sefer geçmişi vb.) silme reddedilir - 500 yerine net cevap.
-                return BadRequest("Bu kuryenin ilişkili kayıtları (paket/sefer) olduğu için silinemiyor.");
-            }
-
-            _logger.LogInformation("Courier {CourierId} deleted", id);
-
-            return NoContent();
+                DeleteCourierOutcome.HasRelatedRecords => BadRequest("Bu kuryenin ilişkili kayıtları (paket/sefer) olduğu için silinemiyor."),
+                _ => NoContent()
+            };
         }
 
         // Paket burada kuryeye atanmadan, havuza (Pending, AssignedCourierId: null)
@@ -237,20 +148,8 @@ namespace CourierDTS.Controllers
         [HttpPost("packages")]
         public async Task<IActionResult> CreatePackage(CreatePackageRequest request)
         {
-            var package = new Package
-            {
-                Barcode = request.Barcode,
-                Description = request.Description,
-                Priority = request.Priority,
-                PickupLocId = request.PickupLocationId,
-                DropoffLocId = request.DropoffLocationId,
-                Status = PackageStatus.Pending
-            };
-
-            _db.Packages.Add(package);
-            await _db.SaveChangesAsync();
-
-            _logger.LogInformation("Package {PackageId} created (havuzda, atanmamış)", package.Id);
+            var package = await _mediator.Send(new CreatePackageCommand(
+                request.Barcode, request.Description, request.Priority, request.PickupLocationId, request.DropoffLocationId));
 
             return StatusCode(201, package);
         }
@@ -261,26 +160,17 @@ namespace CourierDTS.Controllers
         [HttpGet("packages")]
         public async Task<IActionResult> GetAllPackages()
         {
-            var packages = await _db.Packages.ToListAsync();
-            return Ok(packages);
+            return Ok(await _mediator.Send(new GetAllPackagesQuery()));
         }
 
         [HttpPut("packages/{id}")]
         public async Task<IActionResult> UpdatePackage(int id, UpdatePackageRequest request)
         {
-            var package = await _db.Packages.FindAsync(id);
+            var package = await _mediator.Send(new UpdatePackageCommand(
+                id, request.Barcode, request.Description, request.Priority, request.PickupLocationId, request.DropoffLocationId));
+
             if (package == null)
                 return NotFound();
-
-            package.Barcode = request.Barcode;
-            package.Description = request.Description;
-            package.Priority = request.Priority;
-            package.PickupLocId = request.PickupLocationId;
-            package.DropoffLocId = request.DropoffLocationId;
-
-            await _db.SaveChangesAsync();
-
-            _logger.LogInformation("Package {PackageId} updated", package.Id);
 
             return Ok(package);
         }
@@ -289,15 +179,9 @@ namespace CourierDTS.Controllers
         [HttpPut("packages/{id}/assign")]
         public async Task<IActionResult> AssignCourier(int id, AssignCourierRequest request)
         {
-            var package = await _db.Packages.FindAsync(id);
+            var package = await _mediator.Send(new AssignCourierCommand(id, request.CourierId));
             if (package == null)
                 return NotFound();
-
-            package.AssignedCourierId = request.CourierId;
-
-            await _db.SaveChangesAsync();
-
-            _logger.LogInformation("Package {PackageId} assigned to courier {CourierId}", package.Id, request.CourierId);
 
             return Ok(package);
         }
@@ -305,112 +189,74 @@ namespace CourierDTS.Controllers
         [HttpDelete("packages/{id}")]
         public async Task<IActionResult> DeletePackage(int id)
         {
-            var package = await _db.Packages.FindAsync(id);
-            if (package == null)
-                return NotFound();
+            var outcome = await _mediator.Send(new DeletePackageCommand(id));
 
-            try
+            return outcome switch
             {
-                _db.Packages.Remove(package);
-                await _db.SaveChangesAsync();
-            }
-            catch (DbUpdateException)
-            {
+                DeletePackageOutcome.NotFound => NotFound(),
                 // PackageHistories -> Package FK'si Restrict, yani geçmişi olan bir
                 // paket silinemiyor (chain-of-custody). Kullanıcıya 500 yerine net bir cevap.
-                return BadRequest("Bu paketin geçmiş kaydı olduğu için silinemiyor.");
-            }
-
-            _logger.LogInformation("Package {PackageId} deleted", id);
-
-            return NoContent();
+                DeletePackageOutcome.HasRelatedRecords => BadRequest("Bu paketin geçmiş kaydı olduğu için silinemiyor."),
+                _ => NoContent()
+            };
         }
 
         [HttpGet("packages/mypackages")]
         public async Task<IActionResult> GetMyPackages([FromQuery] int courierId)
         {
-            var packages = await _db.Packages
-                .Where(p => p.AssignedCourierId == courierId
-                            && p.Status != PackageStatus.Delivered
-                            && p.Status != PackageStatus.Cancelled)
-                .ToListAsync();
-
-            return Ok(packages);
+            return Ok(await _mediator.Send(new GetMyPackagesQuery(courierId)));
         }
 
         // Admin görünümü: chain-of-custody geçmişi - hangi paket, ne zaman,
-        // hangi eylemle güncellendi (asla silinmeyen kayıt).
+        // hangi eylemle güncellendi (asla silinmeyen kayıt). packageId verilirse
+        // sadece o paketin geçmişiyle sınırlanır (ör. "bu paket ne zaman PickedUp
+        // oldu" sorusu için).
         [HttpGet("packagehistories")]
-        public async Task<IActionResult> GetPackageHistories()
+        public async Task<IActionResult> GetPackageHistories([FromQuery] int? packageId)
         {
-            var histories = await _db.PackageHistories.ToListAsync();
-            return Ok(histories);
+            return Ok(await _mediator.Send(new GetPackageHistoriesQuery(packageId)));
         }
 
         [HttpPost("packages/syncactions")]
         public async Task<IActionResult> SyncActions(SyncActionsRequest request)
         {
-            // Çevrimdışı kuyruktan gelen eylemler varış sırasına göre değil,
-            // gerçek zamanına (ActionTime) göre uygulanmalı.
-            var orderedActions = request.Actions.OrderBy(a => a.ActionTime).ToList();
-
-            foreach (var action in orderedActions)
-            {
-                var package = await _db.Packages.FindAsync(action.PackageId);
-                if (package == null)
-                {
-                    _logger.LogWarning("Sync-actions: Package {PackageId} not found, skipped", action.PackageId);
-                    continue;
-                }
-
-                try
-                {
-                    if (action.ActionType == PackageActionType.Cancelled)
-                        package.Cancel();
-                    else
-                        package.Status = MapActionToStatus(action.ActionType);
-                }
-                catch (InvalidOperationException ex)
-                {
-                    _logger.LogWarning(ex, "Sync-actions: invalid transition for package {PackageId}", action.PackageId);
-                    continue;
-                }
-
-                _db.PackageHistories.Add(new PackageHistory
-                {
-                    JourneyId = request.JourneyId,
-                    PackageId = action.PackageId,
-                    ActionType = action.ActionType,
-                    ActionTime = action.ActionTime,
-                    Notes = action.Notes
-                });
-            }
-
-            await _db.SaveChangesAsync();
-
-            _logger.LogInformation("Synced {Count} actions for journey {JourneyId}", orderedActions.Count, request.JourneyId);
-
+            await _mediator.Send(new SyncActionsCommand(request));
             return Ok();
         }
 
         [HttpPost("journeys/start")]
         public async Task<IActionResult> StartJourney(StartJourneyRequest request)
         {
-            var journey = new Journey
+            var journeyId = await _mediator.Send(new StartJourneyCommand(request.CourierId, request.StartLocationId, request.EndLocationId));
+            if (journeyId == null)
+                return BadRequest("Kuryenin zaten aktif bir seferi var, yeni sefer başlatılamaz.");
+
+            return Ok(new { journeyId });
+        }
+
+        // Kurye hedefe yaklaşınca mobil app'te çıkan "Bitir" butonuna basınca çağrılır.
+        [HttpPut("journeys/{id}/complete")]
+        public async Task<IActionResult> CompleteJourney(int id)
+        {
+            var outcome = await _mediator.Send(new CompleteJourneyCommand(id));
+
+            return outcome switch
             {
-                CourierId = request.CourierId,
-                StartLocId = request.StartLocationId,
-                EndLocId = request.EndLocationId,
-                StartTime = DateTime.UtcNow,
-                Status = JourneyStatus.InProgress
+                CompleteJourneyOutcome.NotFound => NotFound(),
+                CompleteJourneyOutcome.AlreadyFinished => BadRequest("Bu sefer zaten tamamlanmış/iptal edilmiş."),
+                CompleteJourneyOutcome.HasUndeliveredMaterials => BadRequest("Kurye üzerinde henüz teslim edilmemiş materyal varken sefer sonlandırılamaz."),
+                _ => NoContent()
             };
+        }
 
-            _db.Journeys.Add(journey);
-            await _db.SaveChangesAsync();
-
-            _logger.LogInformation("Journey {JourneyId} started for courier {CourierId}", journey.Id, journey.CourierId);
-
-            return Ok(new { journeyId = journey.Id });
+        // Admin görünümü: tüm seferleri (iş emirlerini) listeler, en yeniden eskiye.
+        // courierId verilirse sadece o kuryeye ait seferlerle sınırlanır. Buradan
+        // alınan Id ile GET /api/telemetry?journeyId=X çağrılıp o seferin GPS
+        // rotasına ulaşılabilir.
+        [HttpGet("journeys")]
+        public async Task<IActionResult> GetJourneys([FromQuery] int? courierId)
+        {
+            return Ok(await _mediator.Send(new GetJourneysQuery(courierId)));
         }
 
         // Admin görünümü: bir seferin GPS geçmişini, zaman sırasına göre döner
@@ -418,62 +264,14 @@ namespace CourierDTS.Controllers
         [HttpGet("telemetry")]
         public async Task<IActionResult> GetTelemetry([FromQuery] int journeyId)
         {
-            var points = await _db.TelemetryLogs
-                .Where(t => t.JourneyId == journeyId)
-                .OrderBy(t => t.Timestamp)
-                .ToListAsync();
-
-            return Ok(points);
+            return Ok(await _mediator.Send(new GetTelemetryQuery(journeyId)));
         }
 
         [HttpPost("telemetry/batch")]
         public async Task<IActionResult> TelemetryBatch(TelemetryBatchRequest request)
         {
-            var journeyId = request.Context.JourneyId;
-
-            // Tünel/offline kuyruktan gelen noktalar varış sırasına göre değil,
-            // cihazdaki gerçek zamanına göre kaydedilmeli.
-            var points = request.Payload.ActualPathSegment
-                .OrderBy(p => p.Timestamp)
-                .ToList();
-
-            foreach (var point in points)
-            {
-                _db.TelemetryLogs.Add(new TelemetryLog
-                {
-                    JourneyId = journeyId,
-                    Latitude = point.Lat,
-                    Longitude = point.Lng,
-                    Timestamp = point.Timestamp
-                });
-            }
-
-            // Kuryenin son bilinen konumunu güncelle (canlı haritada hızlı gösterim için).
-            var lastPoint = points.LastOrDefault();
-            if (lastPoint != null)
-            {
-                var courier = await _db.Couriers.FindAsync(request.Context.CourierId);
-                if (courier != null)
-                {
-                    courier.LastLat = lastPoint.Lat;
-                    courier.LastLng = lastPoint.Lng;
-                }
-            }
-
-            await _db.SaveChangesAsync();
-
-            _logger.LogInformation("Stored {Count} telemetry points for journey {JourneyId}", points.Count, journeyId);
-
+            await _mediator.Send(new TelemetryBatchCommand(request));
             return Ok();
         }
-
-        private static PackageStatus MapActionToStatus(PackageActionType actionType) => actionType switch
-        {
-            PackageActionType.PickedUp => PackageStatus.PickedUp,
-            PackageActionType.InTransit => PackageStatus.InTransit,
-            PackageActionType.Delivered => PackageStatus.Delivered,
-            PackageActionType.Cancelled => PackageStatus.Cancelled,
-            _ => throw new ArgumentOutOfRangeException(nameof(actionType))
-        };
     }
 }
