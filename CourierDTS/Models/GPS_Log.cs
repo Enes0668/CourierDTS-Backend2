@@ -8,6 +8,12 @@ namespace CourierDTS.Models
         public int JourneyId { get; set; }
         public Courier_Tour Journey { get; set; } = null!;
 
+        // Bu noktayı gönderen kurye - JourneyId üzerinden Courier_Tours'a join
+        // etmeden doğrudan raporlama/canlı harita sorgusu yapılabilsin diye
+        // ayrıca tutuluyor.
+        public int CourierId { get; set; }
+        public User Courier { get; set; } = null!;
+
         public double Latitude { get; set; }
         public double Longitude { get; set; }
         public DateTime Timestamp { get; set; }

@@ -21,6 +21,8 @@ namespace CourierDTS.Features.Packages
                 .Where("AssignedCourierId", request.CourierId)
                 .Where("Status", "<>", (int)PackageStatus.Delivered)
                 .Where("Status", "<>", (int)PackageStatus.Cancelled)
+                .Where("Status", "<>", (int)PackageStatus.Damaged)
+                .Where("Status", "<>", (int)PackageStatus.Lost)
                 .GetAsync<Material>(cancellationToken: cancellationToken);
         }
     }

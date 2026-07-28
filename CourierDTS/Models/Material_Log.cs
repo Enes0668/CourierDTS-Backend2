@@ -11,6 +11,11 @@ namespace CourierDTS.Models
         public int PackageId { get; set; }
         public Material Package { get; set; } = null!;
 
+        // Bu eylemi fiilen yapan kurye - JourneyId üzerinden Courier_Tours'a
+        // join etmeden doğrudan raporlama yapılabilsin diye ayrıca tutuluyor.
+        public int CourierId { get; set; }
+        public User Courier { get; set; } = null!;
+
         // Bu eylemin fiilen hangi lokasyonda yapıldığı (ör. kurye kartı okuttuğu
         // hastanenin/deponun Id'si) - "Bu materyal bu hastaneye mi ait?" doğrulaması
         // (Merkezi Doğrulama) bu alan ile Package.PickupLocId/DropoffLocId'nin

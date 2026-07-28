@@ -40,12 +40,14 @@ namespace CourierDTS.Features.Journeys
 
             // "Kuryenin üzerinde henüz teslim edilmemiş materyal varken seferi
             // sonlandırması sistem tarafından engellenecektir" - bu sefere bağlı
-            // (JourneyId) hiçbir Material Delivered/Cancelled dışında bir durumda
-            // olmamalı.
+            // (JourneyId) hiçbir Material, sonuçlanmış (Delivered/Cancelled/
+            // Damaged/Lost) dışında bir durumda olmamalı.
             var hasUndelivered = await _db.Query("Materials")
                 .Where("JourneyId", request.JourneyId)
                 .Where("Status", "<>", (int)PackageStatus.Delivered)
                 .Where("Status", "<>", (int)PackageStatus.Cancelled)
+                .Where("Status", "<>", (int)PackageStatus.Damaged)
+                .Where("Status", "<>", (int)PackageStatus.Lost)
                 .FirstOrDefaultAsync<Material>(cancellationToken: cancellationToken) != null;
 
             if (hasUndelivered)

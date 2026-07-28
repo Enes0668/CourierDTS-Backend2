@@ -45,8 +45,8 @@ namespace CourierDTS.Features.Telemetry
                 {
                     // Sahte konum (mock GPS) engelleme: isFromMockProvider true olan
                     // noktalar siliniyor değil, IsSuspicious=true ile işaretleniyor.
-                    var columns = new[] { "JourneyId", "Latitude", "Longitude", "Timestamp", "IsSuspicious" };
-                    var valuesCollection = points.Select(p => new object[] { journeyId, p.Lat, p.Lng, p.Timestamp, p.IsFromMockProvider });
+                    var columns = new[] { "JourneyId", "CourierId", "Latitude", "Longitude", "Timestamp", "IsSuspicious" };
+                    var valuesCollection = points.Select(p => new object[] { journeyId, request.Context.CourierId, p.Lat, p.Lng, p.Timestamp, p.IsFromMockProvider });
 
                     await _db.Query("GPS_Logs").InsertAsync(columns, valuesCollection, transaction);
                 }

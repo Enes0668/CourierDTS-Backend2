@@ -84,6 +84,9 @@ try
             (path.StartsWith("/api/packages/") && !path.StartsWith("/api/packages/mypackages") && !path.StartsWith("/api/packages/syncactions")) ||
             (path == "/api/locations" && method == "POST") ||
             (path.StartsWith("/api/locations/") && (method == "PUT" || method == "DELETE")) ||
+            path == "/api/vehicles" ||
+            path.StartsWith("/api/vehicles/") ||
+            path == "/api/dashboard" ||
             path == "/api/telemetry" ||
             path == "/api/packagehistories" ||
             path == "/api/journeys";

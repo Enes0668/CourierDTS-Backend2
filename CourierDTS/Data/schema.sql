@@ -150,6 +150,7 @@ ALTER TABLE "Materials" ADD COLUMN IF NOT EXISTS "CreatedAt" TIMESTAMPTZ NOT NUL
 CREATE TABLE IF NOT EXISTS "GPS_Logs" (
     "Id" BIGSERIAL PRIMARY KEY,
     "JourneyId" INTEGER NOT NULL,
+    "CourierId" INTEGER NULL,
     "Latitude" DOUBLE PRECISION NOT NULL,
     "Longitude" DOUBLE PRECISION NOT NULL,
     "Timestamp" TIMESTAMPTZ NOT NULL,
@@ -159,6 +160,15 @@ CREATE TABLE IF NOT EXISTS "GPS_Logs" (
 -- Var olan kurulumlarda tablo IsSuspicious olmadan yaratılmış olabilir.
 ALTER TABLE "GPS_Logs" ADD COLUMN IF NOT EXISTS "IsSuspicious" BOOLEAN NOT NULL DEFAULT FALSE;
 
+-- CourierId: raporlama/canlı harita için JourneyId üzerinden Courier_Tours'a
+-- join etmeden doğrudan erişim - var olan satırlar Courier_Tours'tan geriye
+-- dönük dolduruluyor, sonra NOT NULL kısıtı ekleniyor (idempotent).
+ALTER TABLE "GPS_Logs" ADD COLUMN IF NOT EXISTS "CourierId" INTEGER NULL;
+UPDATE "GPS_Logs" gl SET "CourierId" = ct."CourierId"
+    FROM "Courier_Tours" ct
+    WHERE gl."JourneyId" = ct."Id" AND gl."CourierId" IS NULL;
+ALTER TABLE "GPS_Logs" ALTER COLUMN "CourierId" SET NOT NULL;
+
 -- Material_Logs (eski adı: PackageHistories) - her eylemin kalıcı kaydı.
 -- KRİTİK KURAL: bu tablodan hiçbir satır silinmemeli (soft-delete bile
 -- yapılmamalı) - materyalin hareketi kanunlar gereği kalıcı loglanmak zorunda
@@ -167,6 +177,7 @@ CREATE TABLE IF NOT EXISTS "Material_Logs" (
     "Id" SERIAL PRIMARY KEY,
     "JourneyId" INTEGER NOT NULL,
     "PackageId" INTEGER NOT NULL,
+    "CourierId" INTEGER NULL,
     "LocationId" INTEGER NULL,
     "ActionType" INTEGER NOT NULL,
     "ActionTime" TIMESTAMPTZ NOT NULL,
@@ -176,6 +187,14 @@ CREATE TABLE IF NOT EXISTS "Material_Logs" (
 -- Var olan kurulumlarda tablo LocationId olmadan yaratılmış olabilir. Nullable:
 -- bu alan eklenmeden önceki kayıtlarda yok, yeni kayıtlarda handler her zaman dolduruyor.
 ALTER TABLE "Material_Logs" ADD COLUMN IF NOT EXISTS "LocationId" INTEGER NULL;
+
+-- CourierId: raporlama için JourneyId üzerinden Courier_Tours'a join etmeden
+-- doğrudan erişim - var olan satırlar Courier_Tours'tan geriye dönük dolduruluyor.
+ALTER TABLE "Material_Logs" ADD COLUMN IF NOT EXISTS "CourierId" INTEGER NULL;
+UPDATE "Material_Logs" ml SET "CourierId" = ct."CourierId"
+    FROM "Courier_Tours" ct
+    WHERE ml."JourneyId" = ct."Id" AND ml."CourierId" IS NULL;
+ALTER TABLE "Material_Logs" ALTER COLUMN "CourierId" SET NOT NULL;
 
 -- ---------------------------------------------------------------------------
 -- Eski (ayrı Admins/Couriers tabloları dönemi) kurulumlardan Users'a tek seferlik
@@ -296,6 +315,11 @@ BEGIN
             FOREIGN KEY ("JourneyId") REFERENCES "Courier_Tours" ("Id") ON DELETE CASCADE;
     END IF;
 
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'FK_GPSLogs_Users_CourierId') THEN
+        ALTER TABLE "GPS_Logs" ADD CONSTRAINT "FK_GPSLogs_Users_CourierId"
+            FOREIGN KEY ("CourierId") REFERENCES "Users" ("Id") ON DELETE CASCADE;
+    END IF;
+
     -- Material_Logs chain-of-custody: Courier_Tour/Material silinmeye çalışılırsa engellensin (RESTRICT).
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'FK_PackageHistories_Journeys_JourneyId') THEN
         ALTER TABLE "Material_Logs" ADD CONSTRAINT "FK_PackageHistories_Journeys_JourneyId"
@@ -311,6 +335,14 @@ BEGIN
         ALTER TABLE "Material_Logs" ADD CONSTRAINT "FK_PackageHistories_Locations_LocationId"
             FOREIGN KEY ("LocationId") REFERENCES "Locations" ("Id") ON DELETE RESTRICT;
     END IF;
+
+    -- Material_Logs chain-of-custody: eylemi yapan kurye kaydı da silinmeye
+    -- çalışılırsa engellensin (RESTRICT) - GPS_Logs'un aksine burada CASCADE
+    -- kullanılmıyor çünkü bu tablo asla silinmemesi gereken bir denetim kaydı.
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'FK_PackageHistories_Users_CourierId') THEN
+        ALTER TABLE "Material_Logs" ADD CONSTRAINT "FK_PackageHistories_Users_CourierId"
+            FOREIGN KEY ("CourierId") REFERENCES "Users" ("Id") ON DELETE RESTRICT;
+    END IF;
 END $$;
 
 CREATE INDEX IF NOT EXISTS "IX_Users_ActiveVehicleId" ON "Users" ("ActiveVehicleId");
@@ -324,10 +356,39 @@ CREATE INDEX IF NOT EXISTS "IX_Packages_AssignedCourierId" ON "Materials" ("Assi
 CREATE INDEX IF NOT EXISTS "IX_Packages_PickupLocId" ON "Materials" ("PickupLocId");
 CREATE INDEX IF NOT EXISTS "IX_Packages_DropoffLocId" ON "Materials" ("DropoffLocId");
 CREATE INDEX IF NOT EXISTS "IX_Packages_JourneyId" ON "Materials" ("JourneyId");
-CREATE INDEX IF NOT EXISTS "IX_TelemetryLogs_JourneyId" ON "GPS_Logs" ("JourneyId");
+CREATE INDEX IF NOT EXISTS "IX_GPSLogs_CourierId" ON "GPS_Logs" ("CourierId");
 CREATE INDEX IF NOT EXISTS "IX_PackageHistories_JourneyId" ON "Material_Logs" ("JourneyId");
 CREATE INDEX IF NOT EXISTS "IX_PackageHistories_PackageId" ON "Material_Logs" ("PackageId");
 CREATE INDEX IF NOT EXISTS "IX_PackageHistories_LocationId" ON "Material_Logs" ("LocationId");
+CREATE INDEX IF NOT EXISTS "IX_PackageHistories_CourierId" ON "Material_Logs" ("CourierId");
+
+-- GetMaterialRoute barkoda göre arıyor - sık + çok seçici (tek materyale eşleşir).
+CREATE INDEX IF NOT EXISTS "IX_Packages_Barcode" ON "Materials" ("Barcode");
+
+-- Dashboard'un "bugünkü toplam materyal" filtresi bu kolona dayanıyor.
+CREATE INDEX IF NOT EXISTS "IX_Packages_CreatedAt" ON "Materials" ("CreatedAt");
+
+-- GetTelemetry ve GetMaterialRoute hep "bu sefer + bu zaman aralığı" şeklinde
+-- sorguluyor - composite, tekil JourneyId index'inin (IX_TelemetryLogs_JourneyId,
+-- artık gereksiz) yerini de görüyor.
+CREATE INDEX IF NOT EXISTS "IX_GPSLogs_JourneyId_Timestamp" ON "GPS_Logs" ("JourneyId", "Timestamp");
+DROP INDEX IF EXISTS "IX_TelemetryLogs_JourneyId";
+
+-- Dashboard'un "bugün Delivered/Damaged/Lost olanlar" filtresi ikisini birlikte kullanıyor.
+CREATE INDEX IF NOT EXISTS "IX_PackageHistories_ActionType_ActionTime" ON "Material_Logs" ("ActionType", "ActionTime");
+
+-- Login sorgusu (AdminLogin/CourierLogin) Username'e göre arıyor - hem hız hem
+-- doğruluk için UNIQUE: aynı username iki kullanıcıda olamaz. Var olan veride
+-- tekrar eden username varsa (beklenmez ama olası) kısıtı atlayıp uyarı basıyoruz,
+-- uygulamanın açılışını bozmuyor.
+DO $$
+BEGIN
+    IF EXISTS (SELECT "Username" FROM "Users" GROUP BY "Username" HAVING COUNT(*) > 1) THEN
+        RAISE NOTICE 'Skipping UNIQUE index on Users.Username - duplicate usernames exist in data.';
+    ELSIF NOT EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = 'IX_Users_Username') THEN
+        CREATE UNIQUE INDEX "IX_Users_Username" ON "Users" ("Username");
+    END IF;
+END $$;
 
 -- İlkel giriş kontrolü için tek admin kaydı: Username=admin, Password=simplex (hashlenmiş).
 -- Id sabitlenmiyor (yukarıdaki taşıma bloğu Courier Id'lerini koruduğu için 1

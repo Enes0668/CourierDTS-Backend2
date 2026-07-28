@@ -84,6 +84,7 @@ namespace CourierDTS.Features.Packages
                     {
                         JourneyId = request.JourneyId,
                         PackageId = action.PackageId,
+                        request.CourierId,
                         action.LocationId,
                         ActionType = (int)action.ActionType,
                         action.ActionTime,
@@ -110,6 +111,8 @@ namespace CourierDTS.Features.Packages
             PackageActionType.InTransit => PackageStatus.InTransit,
             PackageActionType.Delivered => PackageStatus.Delivered,
             PackageActionType.Cancelled => PackageStatus.Cancelled,
+            PackageActionType.Damaged => PackageStatus.Damaged,
+            PackageActionType.Lost => PackageStatus.Lost,
             _ => throw new ArgumentOutOfRangeException(nameof(actionType))
         };
     }

@@ -3,10 +3,12 @@ using Microsoft.AspNetCore.Mvc;
 using CourierDTS.Dtos;
 using CourierDTS.Features.Auth;
 using CourierDTS.Features.Couriers;
+using CourierDTS.Features.Dashboard;
 using CourierDTS.Features.Journeys;
 using CourierDTS.Features.Locations;
 using CourierDTS.Features.Packages;
 using CourierDTS.Features.Telemetry;
+using CourierDTS.Features.Vehicles;
 
 namespace CourierDTS.Controllers
 {
@@ -63,6 +65,14 @@ namespace CourierDTS.Controllers
             return Ok(new { courierId = request.CourierId, isActive = request.IsActive });
         }
 
+        // 5.1 Dashboard ve Canlı Takip: o günkü toplam/yoldaki/teslim edilen/hasarlı-
+        // kayıp materyal sayıları + aktif kuryelerin doluluk oranları.
+        [HttpGet("dashboard")]
+        public async Task<IActionResult> GetDashboard()
+        {
+            return Ok(await _mediator.Send(new GetDashboardSummaryQuery()));
+        }
+
         [HttpGet("locations")]
         public async Task<IActionResult> GetLocations()
         {
@@ -98,6 +108,42 @@ namespace CourierDTS.Controllers
                 return NotFound();
 
             return NoContent();
+        }
+
+        [HttpGet("vehicles")]
+        public async Task<IActionResult> GetVehicles()
+        {
+            return Ok(await _mediator.Send(new GetVehiclesQuery()));
+        }
+
+        [HttpPost("vehicles")]
+        public async Task<IActionResult> CreateVehicle(VehicleRequest request)
+        {
+            var vehicle = await _mediator.Send(new CreateVehicleCommand(request.PlateNumber, request.VehicleType, request.CourierId));
+            return StatusCode(201, vehicle);
+        }
+
+        [HttpPut("vehicles/{id}")]
+        public async Task<IActionResult> UpdateVehicle(int id, VehicleRequest request)
+        {
+            var vehicle = await _mediator.Send(new UpdateVehicleCommand(id, request.PlateNumber, request.VehicleType, request.CourierId));
+            if (vehicle == null)
+                return NotFound();
+
+            return Ok(vehicle);
+        }
+
+        [HttpDelete("vehicles/{id}")]
+        public async Task<IActionResult> DeleteVehicle(int id)
+        {
+            var outcome = await _mediator.Send(new DeleteVehicleCommand(id));
+
+            return outcome switch
+            {
+                DeleteVehicleOutcome.NotFound => NotFound(),
+                DeleteVehicleOutcome.HasRelatedRecords => BadRequest("Bu araç bir kurye tarafından kullanılıyor/kullanılmış, silinemiyor."),
+                _ => NoContent()
+            };
         }
 
         // Admin görünümü: sistemdeki tüm kuryeleri (boşta olanlar dahil) listeler.
@@ -140,6 +186,21 @@ namespace CourierDTS.Controllers
                 // İlişkili kayıtları varsa (paket, sefer geçmişi vb.) silme reddedilir - 500 yerine net cevap.
                 DeleteCourierOutcome.HasRelatedRecords => BadRequest("Bu kuryenin ilişkili kayıtları (paket/sefer) olduğu için silinemiyor."),
                 _ => NoContent()
+            };
+        }
+
+        // Kurye Devri (Nakil): sahada kaza/arıza durumunda, kuryenin üzerindeki
+        // henüz sonuçlanmamış tüm materyalleri tek istekte başka bir kuryeye devreder.
+        [HttpPut("couriers/{fromCourierId}/transfer")]
+        public async Task<IActionResult> TransferCourierMaterials(int fromCourierId, TransferCourierMaterialsRequest request)
+        {
+            var result = await _mediator.Send(new TransferCourierMaterialsCommand(fromCourierId, request.ToCourierId));
+
+            return result.Outcome switch
+            {
+                TransferCourierMaterialsOutcome.FromCourierNotFound => NotFound("Devredilecek kurye bulunamadı."),
+                TransferCourierMaterialsOutcome.ToCourierNotFound => NotFound("Hedef kurye bulunamadı."),
+                _ => Ok(new { transferredCount = result.TransferredCount })
             };
         }
 
@@ -186,6 +247,15 @@ namespace CourierDTS.Controllers
             return Ok(package);
         }
 
+        // Toplu Atama: client tarafında lokasyon bazlı filtrelenip seçilen bir grup
+        // materyali tek istekte bir kuryeye atar (ya da CourierId: null ile havuza döndürür).
+        [HttpPut("packages/bulk-assign")]
+        public async Task<IActionResult> BulkAssignCourier(BulkAssignCourierRequest request)
+        {
+            var count = await _mediator.Send(new BulkAssignCourierCommand(request.PackageIds, request.CourierId));
+            return Ok(new { assignedCount = count });
+        }
+
         [HttpDelete("packages/{id}")]
         public async Task<IActionResult> DeletePackage(int id)
         {
@@ -205,6 +275,18 @@ namespace CourierDTS.Controllers
         public async Task<IActionResult> GetMyPackages([FromQuery] int courierId)
         {
             return Ok(await _mediator.Send(new GetMyPackagesQuery(courierId)));
+        }
+
+        // Nokta Atışı Rota İzleme: haritada bir materyal (barkod) aratıldığında,
+        // yalnızca o materyal kuryenin zimmetindeyken geçilen güzergahı döner.
+        [HttpGet("packages/route")]
+        public async Task<IActionResult> GetMaterialRoute([FromQuery] string barcode)
+        {
+            var route = await _mediator.Send(new GetMaterialRouteQuery(barcode));
+            if (route == null)
+                return NotFound();
+
+            return Ok(route);
         }
 
         // Admin görünümü: chain-of-custody geçmişi - hangi paket, ne zaman,
