@@ -27,7 +27,7 @@ namespace CourierDTS.Data
                 {
                     using var connection = _connectionFactory.CreateOpenConnection();
                     var deleted = await connection.ExecuteAsync(
-                        "DELETE FROM \"TelemetryLogs\" WHERE \"Timestamp\" < NOW() - make_interval(days => @RetentionDays)",
+                        "DELETE FROM \"GPS_Logs\" WHERE \"Timestamp\" < NOW() - make_interval(days => @RetentionDays)",
                         new { RetentionDays });
 
                     if (deleted > 0)
