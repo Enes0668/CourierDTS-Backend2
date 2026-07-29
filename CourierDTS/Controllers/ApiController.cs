@@ -1,6 +1,7 @@
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 using CourierDTS.Dtos;
+using CourierDTS.Features.Admins;
 using CourierDTS.Features.Auth;
 using CourierDTS.Features.Couriers;
 using CourierDTS.Features.Dashboard;
@@ -9,6 +10,7 @@ using CourierDTS.Features.Locations;
 using CourierDTS.Features.Packages;
 using CourierDTS.Features.Telemetry;
 using CourierDTS.Features.Vehicles;
+using CourierDTS.Models;
 
 namespace CourierDTS.Controllers
 {
@@ -184,6 +186,46 @@ namespace CourierDTS.Controllers
             };
         }
 
+        // Admin hesabı yönetimi - Username/FullName/Phone/Password dışında
+        // Courier'e özel alanlar (Sex, DateOfBirth, ActiveVehicleId vb.) burada yok.
+        [HttpGet("admins")]
+        public async Task<IActionResult> GetAdmins()
+        {
+            return Ok(await _mediator.Send(new GetAdminsQuery()));
+        }
+
+        [HttpPost("admins")]
+        public async Task<IActionResult> CreateAdmin(CreateAdminRequest request)
+        {
+            var admin = await _mediator.Send(new CreateAdminCommand(request.Username, request.FullName, request.Phone, request.Password));
+            return StatusCode(201, admin);
+        }
+
+        [HttpPut("admins/{id}")]
+        public async Task<IActionResult> UpdateAdmin(int id, UpdateAdminRequest request)
+        {
+            var admin = await _mediator.Send(new UpdateAdminCommand(id, request.Username, request.FullName, request.Phone));
+            if (admin == null)
+                return NotFound();
+
+            return Ok(admin);
+        }
+
+        // Son admin hesabı silinemez - aksi halde sisteme kimse giremez.
+        [HttpDelete("admins/{id}")]
+        public async Task<IActionResult> DeleteAdmin(int id)
+        {
+            var outcome = await _mediator.Send(new DeleteAdminCommand(id));
+
+            return outcome switch
+            {
+                DeleteAdminOutcome.NotFound => NotFound(),
+                DeleteAdminOutcome.LastAdmin => BadRequest("Sistemde en az bir admin hesabı kalmalı, bu hesap silinemiyor."),
+                DeleteAdminOutcome.HasRelatedRecords => BadRequest("Bu hesabın ilişkili kayıtları olduğu için silinemiyor."),
+                _ => NoContent()
+            };
+        }
+
         // Admin görünümü: sistemdeki tüm kuryeleri (boşta olanlar dahil) listeler.
         // PasswordHash dışarı hiç verilmiyor (hash olsa bile gereksiz sızıntı).
         [HttpGet("couriers")]
@@ -265,9 +307,9 @@ namespace CourierDTS.Controllers
         // Delivered/Cancelled dahil, kuryenin aktif görev listesinden (mypackages) farklı.
         // AssignedCourierId: null olanlar "havuzdaki" paketleri temsil ediyor.
         [HttpGet("packages")]
-        public async Task<IActionResult> GetAllPackages()
+        public async Task<IActionResult> GetAllPackages([FromQuery] PackageStatus? status, [FromQuery] int? courierId, [FromQuery] int? page, [FromQuery] int? pageSize)
         {
-            return Ok(await _mediator.Send(new GetAllPackagesQuery()));
+            return Ok(await _mediator.Send(new GetAllPackagesQuery(status, courierId, page, pageSize)));
         }
 
         [HttpPut("packages/{id}")]
@@ -340,9 +382,9 @@ namespace CourierDTS.Controllers
         // sadece o paketin geçmişiyle sınırlanır (ör. "bu paket ne zaman PickedUp
         // oldu" sorusu için).
         [HttpGet("packagehistories")]
-        public async Task<IActionResult> GetPackageHistories([FromQuery] int? packageId)
+        public async Task<IActionResult> GetPackageHistories([FromQuery] int? packageId, [FromQuery] int? page, [FromQuery] int? pageSize)
         {
-            return Ok(await _mediator.Send(new GetPackageHistoriesQuery(packageId)));
+            return Ok(await _mediator.Send(new GetPackageHistoriesQuery(packageId, page, pageSize)));
         }
 
         [HttpPost("packages/syncactions")]
@@ -413,9 +455,9 @@ namespace CourierDTS.Controllers
         // alınan Id ile GET /api/telemetry?journeyId=X çağrılıp o seferin GPS
         // rotasına ulaşılabilir.
         [HttpGet("journeys")]
-        public async Task<IActionResult> GetJourneys([FromQuery] int? courierId)
+        public async Task<IActionResult> GetJourneys([FromQuery] int? courierId, [FromQuery] JourneyStatus? status, [FromQuery] int? page, [FromQuery] int? pageSize)
         {
-            return Ok(await _mediator.Send(new GetJourneysQuery(courierId)));
+            return Ok(await _mediator.Send(new GetJourneysQuery(courierId, status, page, pageSize)));
         }
 
         // Admin görünümü: bir seferin GPS geçmişini, zaman sırasına göre döner

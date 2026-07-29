@@ -26,6 +26,9 @@ try
     builder.Services.AddControllers()
         .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
+    builder.Services.AddEndpointsApiExplorer();
+    builder.Services.AddSwaggerGen();
+
     builder.Services.AddSingleton<IDbConnectionFactory, NpgsqlConnectionFactory>();
     builder.Services.AddScoped(sp =>
     {
@@ -62,6 +65,14 @@ try
 
     // Configure the HTTP request pipeline.
 
+    // Sadece geliştirme ortamında açık - API şemasını (endpoint/DTO listesini)
+    // canlıda dışarı sızdırmamak için.
+    if (app.Environment.IsDevelopment())
+    {
+        app.UseSwagger();
+        app.UseSwaggerUI();
+    }
+
     app.UseHttpsRedirection();
 
     app.UseCors("AllowFrontend");
@@ -78,6 +89,8 @@ try
         // Admin paneline özel: kurye yönetimi, paket oluşturma/listeleme,
         // konum ekleme/güncelleme/silme (okuma - GET /api/locations - herkese açık kalıyor).
         var requiresAdmin =
+            path == "/api/admins" ||
+            path.StartsWith("/api/admins/") ||
             path == "/api/couriers" ||
             path.StartsWith("/api/couriers/") ||
             (path == "/api/packages" && (method == "GET" || method == "POST")) ||
