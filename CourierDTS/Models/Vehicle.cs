@@ -13,5 +13,7 @@ namespace CourierDTS.Models
 
         public int? CourierId { get; set; }
         public User? Courier { get; set; }
+
+        public DateTime CreatedAt { get; set; }
     }
 }

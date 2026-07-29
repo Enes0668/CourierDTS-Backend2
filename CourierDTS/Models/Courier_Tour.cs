@@ -32,6 +32,7 @@ namespace CourierDTS.Models
         // Sefer kapandığında (Completed/Cancelled) GPS_Logs'tan hesaplanıp yazılıyor.
         public double? ActualDistanceMeters { get; set; }
 
+        public string? JSON { get; set; }
         // Sadece düzgün tamamlanan (Completed) seferlerde hesaplanır - iptal
         // edilen bir seferin "planlanana göre sapması" anlamlı değil.
         public double? DistanceDeviationPercent { get; set; }

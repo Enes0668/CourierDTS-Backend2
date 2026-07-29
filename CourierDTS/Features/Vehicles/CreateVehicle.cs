@@ -19,11 +19,14 @@ namespace CourierDTS.Features.Vehicles
 
         public async Task<Vehicle> Handle(CreateVehicleCommand request, CancellationToken cancellationToken)
         {
+            var createdAt = DateTime.UtcNow;
+
             var newId = await _db.Query("Vehicles").InsertGetIdAsync<int>(new
             {
                 request.PlateNumber,
                 request.VehicleType,
-                request.CourierId
+                request.CourierId,
+                CreatedAt = createdAt
             }, cancellationToken: cancellationToken);
 
             var vehicle = new Vehicle
@@ -31,7 +34,8 @@ namespace CourierDTS.Features.Vehicles
                 Id = newId,
                 PlateNumber = request.PlateNumber,
                 VehicleType = request.VehicleType,
-                CourierId = request.CourierId
+                CourierId = request.CourierId,
+                CreatedAt = createdAt
             };
 
             _logger.LogInformation("Vehicle {VehicleId} created ({PlateNumber})", vehicle.Id, vehicle.PlateNumber);

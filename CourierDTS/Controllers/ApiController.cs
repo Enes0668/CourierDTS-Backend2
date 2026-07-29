@@ -192,6 +192,14 @@ namespace CourierDTS.Controllers
             return Ok(await _mediator.Send(new GetCouriersQuery()));
         }
 
+        // Admin görünümü: "kimin elinde ne var" - courierId verilmezse aktif tüm
+        // kuryeler ve elindeki paketler, verilirse tek bir kurye için.
+        [HttpGet("couriers/onhand")]
+        public async Task<IActionResult> GetCouriersOnHand([FromQuery] int? courierId)
+        {
+            return Ok(await _mediator.Send(new GetCouriersOnHandQuery(courierId)));
+        }
+
         [HttpPost("couriers")]
         public async Task<IActionResult> CreateCourier(CreateCourierRequest request)
         {

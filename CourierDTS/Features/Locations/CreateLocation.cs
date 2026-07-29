@@ -25,6 +25,8 @@ namespace CourierDTS.Features.Locations
 
         public async Task<Location> Handle(CreateLocationCommand request, CancellationToken cancellationToken)
         {
+            var createdAt = DateTime.UtcNow;
+
             var newId = await _db.Query("Locations").InsertGetIdAsync<int>(new
             {
                 request.Name,
@@ -32,7 +34,8 @@ namespace CourierDTS.Features.Locations
                 request.Latitude,
                 request.Longitude,
                 request.ContactPerson,
-                request.ContactPhone
+                request.ContactPhone,
+                CreatedAt = createdAt
             }, cancellationToken: cancellationToken);
 
             var location = new Location
@@ -43,7 +46,8 @@ namespace CourierDTS.Features.Locations
                 Latitude = request.Latitude,
                 Longitude = request.Longitude,
                 ContactPerson = request.ContactPerson,
-                ContactPhone = request.ContactPhone
+                ContactPhone = request.ContactPhone,
+                CreatedAt = createdAt
             };
 
             _logger.LogInformation("Location {LocationId} created ({Name})", location.Id, location.Name);

@@ -11,5 +11,7 @@ namespace CourierDTS.Models
         public double Longitude { get; set; }
         public string ContactPerson { get; set; } = string.Empty;
         public string ContactPhone { get; set; } = string.Empty;
+
+        public DateTime CreatedAt { get; set; }
     }
 }

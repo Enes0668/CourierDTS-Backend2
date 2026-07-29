@@ -37,12 +37,14 @@ CREATE TABLE IF NOT EXISTS "Locations" (
     "Latitude" DOUBLE PRECISION NOT NULL,
     "Longitude" DOUBLE PRECISION NOT NULL,
     "ContactPerson" TEXT NOT NULL,
-    "ContactPhone" TEXT NOT NULL
+    "ContactPhone" TEXT NOT NULL,
+    "CreatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 -- Var olan kurulumlarda tablo Address olmadan yaratılmış olabilir - DEFAULT ''
 -- sayesinde var olan satırlar boş adresle devam eder, yeni kayıtlar dolu gelir.
 ALTER TABLE "Locations" ADD COLUMN IF NOT EXISTS "Address" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "Locations" ADD COLUMN IF NOT EXISTS "CreatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW();
 
 -- Users - Admin ve Courier'in birleştiği tek tablo (Role: 0=Admin, 1=Courier).
 -- Username: giriş kimliği. FullName: kişinin tam adı (Name/Surname diye ayrı
@@ -60,7 +62,8 @@ CREATE TABLE IF NOT EXISTS "Users" (
     "IsActive" BOOLEAN NULL,
     "LastLat" DOUBLE PRECISION NULL,
     "LastLng" DOUBLE PRECISION NULL,
-    "ActiveVehicleId" INTEGER NULL
+    "ActiveVehicleId" INTEGER NULL,
+    "CreatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 -- Var olan kurulumlarda tablo hâlâ eski Name/Surname kolonlarıyla yaratılmış
@@ -95,13 +98,17 @@ END $$;
 -- nullable/default'suz bir kolonda no-op, tekrar çalıştırmak güvenli.
 ALTER TABLE "Users" ALTER COLUMN "IsActive" DROP NOT NULL;
 ALTER TABLE "Users" ALTER COLUMN "IsActive" DROP DEFAULT;
+ALTER TABLE "Users" ADD COLUMN IF NOT EXISTS "CreatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW();
 
 CREATE TABLE IF NOT EXISTS "Vehicles" (
     "Id" SERIAL PRIMARY KEY,
     "PlateNumber" TEXT NOT NULL,
     "VehicleType" TEXT NOT NULL,
-    "CourierId" INTEGER NULL
+    "CourierId" INTEGER NULL,
+    "CreatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE "Vehicles" ADD COLUMN IF NOT EXISTS "CreatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW();
 
 -- Courier_Tours (eski adı: Journeys) - kuryenin başlattığı tek bir sefer.
 -- StartLocId nullable: sefer artık kuryenin canlı GPS'inden başlıyor (kayıtlı

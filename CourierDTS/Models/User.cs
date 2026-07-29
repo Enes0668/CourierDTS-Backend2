@@ -37,5 +37,7 @@ namespace CourierDTS.Models
 
         public int? ActiveVehicleId { get; set; }
         public Vehicle? ActiveVehicle { get; set; }
+
+        public DateTime CreatedAt { get; set; }
     }
 }
