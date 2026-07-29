@@ -12,6 +12,10 @@ using SqlKata.Execution;
 var logger = LogManager.Setup().LoadConfigurationFromAppSettings().GetCurrentClassLogger();
 logger.Debug("Starting up CourierDTS");
 
+// Dapper'ın DateOnly (ör. User.DateOfBirth) alanlarını okuyabilmesi için - ilk
+// sorgudan önce, uygulama genelinde bir kere kayıt edilmesi yeterli.
+Dapper.SqlMapper.AddTypeHandler(new CourierDTS.Data.DateOnlyTypeHandler());
+
 try
 {
     var builder = WebApplication.CreateBuilder(args);
