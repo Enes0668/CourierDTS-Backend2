@@ -8,6 +8,7 @@ namespace CourierDTS.Features.Packages
     // düşecek şekilde oluşturuluyor - atama ayrı bir işlem.
     public record CreatePackageCommand(
         string Barcode,
+        string Title,
         string Description,
         short Priority,
         int PickupLocationId,
@@ -31,6 +32,7 @@ namespace CourierDTS.Features.Packages
             var newId = await _db.Query("Materials").InsertGetIdAsync<int>(new
             {
                 request.Barcode,
+                request.Title,
                 request.Description,
                 request.Priority,
                 PickupLocId = request.PickupLocationId,
@@ -43,6 +45,7 @@ namespace CourierDTS.Features.Packages
             {
                 Id = newId,
                 Barcode = request.Barcode,
+                Title = request.Title,
                 Description = request.Description,
                 Priority = request.Priority,
                 PickupLocId = request.PickupLocationId,

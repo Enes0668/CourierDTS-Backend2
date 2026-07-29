@@ -1,5 +1,7 @@
+using System.Text.Json;
 using MediatR;
 using SqlKata.Execution;
+using CourierDTS.Dtos;
 using CourierDTS.Models;
 
 namespace CourierDTS.Features.Journeys
@@ -7,7 +9,12 @@ namespace CourierDTS.Features.Journeys
     // null dönüşü: kuryenin zaten InProgress bir seferi var, yenisine izin verilmiyor
     // ("Kuryenin aktif bir dağıtımı varken ikinci bir dağıtıma çıkmasına API
     // tarafından izin verilmeyecektir" - 3. Kullanıcı Rolleri ve Yetkiler).
-    public record StartJourneyCommand(int CourierId, int StartLocationId, int EndLocationId) : IRequest<int?>;
+    public record StartJourneyCommand(
+        int CourierId,
+        int EndLocationId,
+        List<int> MaterialIds,
+        List<PlannedPathPoint> PlannedPath,
+        double PlannedDistanceMeters) : IRequest<int?>;
 
     public class StartJourneyHandler : IRequestHandler<StartJourneyCommand, int?>
     {
@@ -45,11 +52,23 @@ namespace CourierDTS.Features.Journeys
             {
                 request.CourierId,
                 VehicleId = courier?.ActiveVehicleId,
-                StartLocId = request.StartLocationId,
                 EndLocId = request.EndLocationId,
+                PlannedPath = JsonSerializer.Serialize(request.PlannedPath),
+                request.PlannedDistanceMeters,
                 StartTime = DateTime.UtcNow,
                 Status = (int)JourneyStatus.InProgress
             }, cancellationToken: cancellationToken);
+
+            // Kuryenin bu seferde taşıyacağını bildirdiği materyaller şimdiden bu
+            // sefere bağlanıyor - SyncActions ile pickup/delivery işlendikçe zaten
+            // aynı JourneyId yazılıyor, burada baştan yazmak sadece "hangi materyaller
+            // bu seferin parçası" bilgisinin sefer başlar başlamaz net olmasını sağlıyor.
+            if (request.MaterialIds.Count > 0)
+            {
+                await _db.Query("Materials")
+                    .WhereIn("Id", request.MaterialIds)
+                    .UpdateAsync(new { JourneyId = newId }, cancellationToken: cancellationToken);
+            }
 
             _logger.LogInformation("Journey {JourneyId} started for courier {CourierId} (vehicle {VehicleId})", newId, request.CourierId, courier?.ActiveVehicleId);
 

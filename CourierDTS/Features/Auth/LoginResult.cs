@@ -1,6 +1,8 @@
+using CourierDTS.Models;
+
 namespace CourierDTS.Features.Auth
 {
-    // AdminLogin/CourierLogin handler'larının ortak dönüş şekli - controller
-    // bunu role özgü alan adlarıyla (adminId/courierId) HTTP response'a çeviriyor.
-    public record LoginResult(int UserId, string Username, string FullName, string Token);
+    // Tek /api/login endpoint'inin dönüş şekli - Role, frontend'in admin mi kurye
+    // mi arayüzü açacağına karar vermesi için dönüyor.
+    public record LoginResult(int UserId, string Username, string FullName, UserRole Role, string Token);
 }

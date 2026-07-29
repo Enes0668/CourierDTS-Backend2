@@ -1,5 +1,6 @@
 using MediatR;
 using SqlKata.Execution;
+using CourierDTS.Common;
 using CourierDTS.Models;
 
 namespace CourierDTS.Features.Journeys
@@ -53,13 +54,30 @@ namespace CourierDTS.Features.Journeys
             if (hasUndelivered)
                 return CompleteJourneyOutcome.HasUndeliveredMaterials;
 
+            // Kullanılan güzergahın gerçek uzunluğu GPS_Logs'tan hesaplanıyor;
+            // sefer düzgün tamamlandığı için planlanana göre sapma yüzdesi de
+            // hesaplanıp yazılıyor (Cancel'da bu hesaplanmıyor, bkz. CancelJourney).
+            var route = await JourneyDistanceCalculator.ComputeAsync(_db, request.JourneyId, cancellationToken);
+
+            double? deviationPercent = null;
+            if (route.ActualDistanceMeters.HasValue && journey.PlannedDistanceMeters is > 0)
+            {
+                deviationPercent = (route.ActualDistanceMeters.Value - journey.PlannedDistanceMeters.Value)
+                    / journey.PlannedDistanceMeters.Value * 100;
+            }
+
             await _db.Query("Courier_Tours").Where("Id", request.JourneyId).UpdateAsync(new
             {
                 Status = (int)JourneyStatus.Completed,
-                EndTime = DateTime.UtcNow
+                EndTime = DateTime.UtcNow,
+                ActualDistanceMeters = route.ActualDistanceMeters,
+                DistanceDeviationPercent = deviationPercent,
+                ArrivalLatitude = route.LastLatitude,
+                ArrivalLongitude = route.LastLongitude
             }, cancellationToken: cancellationToken);
 
-            _logger.LogInformation("Journey {JourneyId} completed", request.JourneyId);
+            _logger.LogInformation("Journey {JourneyId} completed (actual {ActualDistance}m, deviation {Deviation}%)",
+                request.JourneyId, route.ActualDistanceMeters, deviationPercent);
 
             return CompleteJourneyOutcome.Completed;
         }

@@ -19,6 +19,13 @@ namespace CourierDTS.Dtos
         // için sunucu bunu Package.PickupLocId/DropoffLocId ile karşılaştırır.
         public int LocationId { get; set; }
 
+        // Kuryenin eylem anındaki gerçek GPS konumu - sunucu bunu LocationId'nin
+        // kayıtlı koordinatıyla karşılaştırıp 100m içinde mi diye tekrar doğrular
+        // (checkin endpoint'i sadece ekranı açmadan önceki ön kontrol, buradaki asıl
+        // işlem sırasında tekrar kontrol edilmeden mobil cihaza güvenilmemeli).
+        public double Latitude { get; set; }
+        public double Longitude { get; set; }
+
         public PackageActionType ActionType { get; set; }
         public DateTime ActionTime { get; set; }
         public string? Notes { get; set; }

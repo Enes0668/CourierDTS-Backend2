@@ -7,6 +7,7 @@ namespace CourierDTS.Features.Packages
     public record UpdatePackageCommand(
         int Id,
         string Barcode,
+        string Title,
         string Description,
         short Priority,
         int PickupLocationId,
@@ -28,6 +29,7 @@ namespace CourierDTS.Features.Packages
             var affected = await _db.Query("Materials").Where("Id", request.Id).UpdateAsync(new
             {
                 request.Barcode,
+                request.Title,
                 request.Description,
                 request.Priority,
                 PickupLocId = request.PickupLocationId,

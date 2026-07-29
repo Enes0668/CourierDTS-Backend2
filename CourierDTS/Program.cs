@@ -96,9 +96,12 @@ try
             path == "/api/packages/mypackages" ||
             path == "/api/packages/syncactions" ||
             path == "/api/journeys/start" ||
-            (path.StartsWith("/api/journeys/") && path.EndsWith("/complete")) ||
+            (path.StartsWith("/api/journeys/") && (path.EndsWith("/complete") || path.EndsWith("/cancel") || path.EndsWith("/replan"))) ||
             path == "/api/telemetry/batch" ||
-            path == "/api/courier/active";
+            path == "/api/courier/active" ||
+            (path.StartsWith("/api/locations/") && path.EndsWith("/checkin")) ||
+            path == "/api/courier/vehicles" ||
+            path == "/api/courier/active-vehicle";
 
         if (requiresAdmin || requiresCourier)
         {

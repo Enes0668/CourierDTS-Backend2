@@ -104,24 +104,49 @@ CREATE TABLE IF NOT EXISTS "Vehicles" (
 );
 
 -- Courier_Tours (eski adı: Journeys) - kuryenin başlattığı tek bir sefer.
+-- StartLocId nullable: sefer artık kuryenin canlı GPS'inden başlıyor (kayıtlı
+-- bir Location'a bağlı olmak zorunda değil) - gerçek başlangıç noktası ayrıca
+-- saklanmıyor, PlannedPath'in ilk noktasından (güncel rota) ya da GPS_Logs'un
+-- ilk satırından (gerçekleşen) türetiliyor. EndLocId hâlâ zorunlu - hedef her
+-- zaman kayıtlı bir Location.
 CREATE TABLE IF NOT EXISTS "Courier_Tours" (
     "Id" SERIAL PRIMARY KEY,
     "CourierId" INTEGER NOT NULL,
     "VehicleId" INTEGER NULL,
-    "StartLocId" INTEGER NOT NULL,
+    "StartLocId" INTEGER NULL,
     "EndLocId" INTEGER NOT NULL,
+    "PlannedPath" TEXT NULL,
+    "PlannedDistanceMeters" DOUBLE PRECISION NULL,
+    "ActualDistanceMeters" DOUBLE PRECISION NULL,
+    "DistanceDeviationPercent" DOUBLE PRECISION NULL,
+    "ArrivalLatitude" DOUBLE PRECISION NULL,
+    "ArrivalLongitude" DOUBLE PRECISION NULL,
     "StartTime" TIMESTAMPTZ NOT NULL,
     "EndTime" TIMESTAMPTZ NULL,
     "Status" INTEGER NOT NULL
 );
 
--- Var olan kurulumlarda tablo VehicleId olmadan yaratılmış olabilir.
+-- Var olan kurulumlarda tablo VehicleId/rota alanları olmadan yaratılmış olabilir.
 ALTER TABLE "Courier_Tours" ADD COLUMN IF NOT EXISTS "VehicleId" INTEGER NULL;
+ALTER TABLE "Courier_Tours" ADD COLUMN IF NOT EXISTS "PlannedPath" TEXT NULL;
+ALTER TABLE "Courier_Tours" ADD COLUMN IF NOT EXISTS "PlannedDistanceMeters" DOUBLE PRECISION NULL;
+ALTER TABLE "Courier_Tours" ADD COLUMN IF NOT EXISTS "ActualDistanceMeters" DOUBLE PRECISION NULL;
+ALTER TABLE "Courier_Tours" ADD COLUMN IF NOT EXISTS "DistanceDeviationPercent" DOUBLE PRECISION NULL;
+ALTER TABLE "Courier_Tours" ADD COLUMN IF NOT EXISTS "ArrivalLatitude" DOUBLE PRECISION NULL;
+ALTER TABLE "Courier_Tours" ADD COLUMN IF NOT EXISTS "ArrivalLongitude" DOUBLE PRECISION NULL;
+-- StartLocId artık zorunlu değil - var olan kurulumlarda NOT NULL olabilir.
+ALTER TABLE "Courier_Tours" ALTER COLUMN "StartLocId" DROP NOT NULL;
+-- Kısa süre önce eklenmiş StartLatitude/StartLongitude kolonları gereksiz
+-- (PlannedPath'in ilk noktasıyla/GPS_Logs'la aynı bilgiyi tekrar ediyordu) -
+-- var olan kurulumlarda oluşmuşsa düşürülüyor.
+ALTER TABLE "Courier_Tours" DROP COLUMN IF EXISTS "StartLatitude";
+ALTER TABLE "Courier_Tours" DROP COLUMN IF EXISTS "StartLongitude";
 
 -- Materials (eski adı: Packages) - yönetici tarafından oluşturulan tıbbi numune/paket.
 CREATE TABLE IF NOT EXISTS "Materials" (
     "Id" SERIAL PRIMARY KEY,
     "Barcode" TEXT NOT NULL DEFAULT '',
+    "Title" TEXT NOT NULL DEFAULT '',
     "Description" TEXT NOT NULL,
     "Priority" SMALLINT NOT NULL,
     "PickupLocId" INTEGER NOT NULL,
@@ -145,6 +170,7 @@ ALTER TABLE "Materials" ALTER COLUMN "Barcode" SET DEFAULT '';
 -- anı zaten hiç tutulmamıştı, en iyi yaklaşım migration anını kaydetmek.
 ALTER TABLE "Materials" ADD COLUMN IF NOT EXISTS "JourneyId" INTEGER NULL;
 ALTER TABLE "Materials" ADD COLUMN IF NOT EXISTS "CreatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW();
+ALTER TABLE "Materials" ADD COLUMN IF NOT EXISTS "Title" TEXT NOT NULL DEFAULT '';
 
 -- GPS_Logs (eski adı: TelemetryLogs) - ham GPS koordinatları.
 CREATE TABLE IF NOT EXISTS "GPS_Logs" (

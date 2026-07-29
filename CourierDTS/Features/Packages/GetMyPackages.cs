@@ -4,6 +4,9 @@ using CourierDTS.Models;
 
 namespace CourierDTS.Features.Packages
 {
+    // Kurye ana ekranı: hem kendine atanmış hem de henüz kimseye atanmamış
+    // (havuzdaki, AssignedCourierId: null - herkesin alabileceği) materyalleri
+    // birlikte döner.
     public record GetMyPackagesQuery(int CourierId) : IRequest<IEnumerable<Material>>;
 
     public class GetMyPackagesHandler : IRequestHandler<GetMyPackagesQuery, IEnumerable<Material>>
@@ -18,7 +21,7 @@ namespace CourierDTS.Features.Packages
         public async Task<IEnumerable<Material>> Handle(GetMyPackagesQuery request, CancellationToken cancellationToken)
         {
             return await _db.Query("Materials")
-                .Where("AssignedCourierId", request.CourierId)
+                .Where(q => q.Where("AssignedCourierId", request.CourierId).OrWhereNull("AssignedCourierId"))
                 .Where("Status", "<>", (int)PackageStatus.Delivered)
                 .Where("Status", "<>", (int)PackageStatus.Cancelled)
                 .Where("Status", "<>", (int)PackageStatus.Damaged)

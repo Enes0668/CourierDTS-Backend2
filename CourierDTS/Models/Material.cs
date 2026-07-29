@@ -6,6 +6,7 @@ namespace CourierDTS.Models
         // Sahada barkod okutularak tanımlandığı için zorunlu - barkodsuz materyal
         // fiziksel akışta tanımlanamaz.
         public string Barcode { get; set; } = string.Empty;
+        public string Title { get; set; } = string.Empty;
         public string Description { get; set; } = string.Empty;
         public short Priority { get; set; }
 

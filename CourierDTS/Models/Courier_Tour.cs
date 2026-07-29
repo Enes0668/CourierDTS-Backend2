@@ -15,11 +15,29 @@ namespace CourierDTS.Models
         public int? VehicleId { get; set; }
         public Vehicle? Vehicle { get; set; }
 
-        public int StartLocId { get; set; }
-        public Location StartLocation { get; set; } = null!;
+        // Nullable: sefer artık kuryenin canlı GPS'inden başlıyor, kayıtlı bir
+        // Location'a bağlı olmak zorunda değil - gerçek başlangıç noktası PlannedPath'in
+        // ilk noktasında (güncel rota) veya GPS_Logs'un ilk satırında (gerçekleşen).
+        public int? StartLocId { get; set; }
+        public Location? StartLocation { get; set; }
 
         public int EndLocId { get; set; }
         public Location EndLocation { get; set; } = null!;
+
+        // Leaflet'te çizilen önerilen güzergah - koordinat dizisi JSON string
+        // olarak saklanıyor (ayrı bir tabloya gerek yok, sadece görüntülemek için).
+        public string? PlannedPath { get; set; }
+        public double? PlannedDistanceMeters { get; set; }
+
+        // Sefer kapandığında (Completed/Cancelled) GPS_Logs'tan hesaplanıp yazılıyor.
+        public double? ActualDistanceMeters { get; set; }
+
+        // Sadece düzgün tamamlanan (Completed) seferlerde hesaplanır - iptal
+        // edilen bir seferin "planlanana göre sapması" anlamlı değil.
+        public double? DistanceDeviationPercent { get; set; }
+
+        public double? ArrivalLatitude { get; set; }
+        public double? ArrivalLongitude { get; set; }
 
         public DateTime StartTime { get; set; }
         public DateTime? EndTime { get; set; }

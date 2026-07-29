@@ -1,7 +1,7 @@
 namespace CourierDTS.Dtos
 {
-    // POST /api/admin/login
-    public class AdminLoginRequest
+    // POST /api/login
+    public class LoginRequest
     {
         public string Username { get; set; } = string.Empty;
         public string Password { get; set; } = string.Empty;

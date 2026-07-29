@@ -1,13 +1,17 @@
 using MediatR;
 using SqlKata.Execution;
+using CourierDTS.Common;
 using CourierDTS.Dtos;
+using CourierDTS.Features.Locations;
 using CourierDTS.Models;
 
 namespace CourierDTS.Features.Telemetry
 {
-    public record TelemetryBatchCommand(TelemetryBatchRequest Request) : IRequest<int>;
+    public record TelemetryBatchResult(int StoredCount, bool IsArrived, double? DistanceMeters);
 
-    public class TelemetryBatchHandler : IRequestHandler<TelemetryBatchCommand, int>
+    public record TelemetryBatchCommand(TelemetryBatchRequest Request) : IRequest<TelemetryBatchResult>;
+
+    public class TelemetryBatchHandler : IRequestHandler<TelemetryBatchCommand, TelemetryBatchResult>
     {
         private readonly QueryFactory _db;
         private readonly ILogger<TelemetryBatchHandler> _logger;
@@ -18,7 +22,7 @@ namespace CourierDTS.Features.Telemetry
             _logger = logger;
         }
 
-        public async Task<int> Handle(TelemetryBatchCommand command, CancellationToken cancellationToken)
+        public async Task<TelemetryBatchResult> Handle(TelemetryBatchCommand command, CancellationToken cancellationToken)
         {
             var request = command.Request;
             var journeyId = request.Context.JourneyId;
@@ -29,7 +33,7 @@ namespace CourierDTS.Features.Telemetry
             if (journey == null || journey.Status != JourneyStatus.InProgress)
             {
                 _logger.LogWarning("Telemetry batch rejected: journey {JourneyId} is not active (InProgress)", journeyId);
-                return 0;
+                return new TelemetryBatchResult(0, false, null);
             }
 
             // Tünel/offline kuyruktan gelen noktalar varış sırasına göre değil,
@@ -66,16 +70,31 @@ namespace CourierDTS.Features.Telemetry
                 }
 
                 transaction.Commit();
+
+                // En son koordinat ile seferin hedefi arasındaki mesafeyi ölçüp
+                // "Hedefe Vardım" butonunun otomatik çıkması için isArrived dönüyoruz -
+                // frontend her telemetri isteğinin cevabından bunu okuyabilir.
+                bool isArrived = false;
+                double? distanceMeters = null;
+                if (lastPoint != null)
+                {
+                    var endLocation = await _db.Query("Locations").Where("Id", journey.EndLocId).FirstOrDefaultAsync<Location>(cancellationToken: cancellationToken);
+                    if (endLocation != null)
+                    {
+                        distanceMeters = GeoDistance.Meters(endLocation.Latitude, endLocation.Longitude, lastPoint.Lat, lastPoint.Lng);
+                        isArrived = distanceMeters <= CheckLocationProximityHandler.ProximityThresholdMeters;
+                    }
+                }
+
+                _logger.LogInformation("Stored {Count} telemetry points for journey {JourneyId} (isArrived {IsArrived})", points.Count, journeyId, isArrived);
+
+                return new TelemetryBatchResult(points.Count, isArrived, distanceMeters);
             }
             catch
             {
                 transaction.Rollback();
                 throw;
             }
-
-            _logger.LogInformation("Stored {Count} telemetry points for journey {JourneyId}", points.Count, journeyId);
-
-            return points.Count;
         }
     }
 }

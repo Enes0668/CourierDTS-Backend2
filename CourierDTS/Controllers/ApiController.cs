@@ -30,26 +30,24 @@ namespace CourierDTS.Controllers
             _mediator = mediator;
         }
 
+        // Tek giriş noktası - Users tablosunda Username'e göre arar, dönen Role'e
+        // göre frontend admin panelini mi kurye arayüzünü mü açacağına karar verir.
         // İlkel giriş kontrolü - gerçek auth (Azure AD) gelince kaldırılacak.
-        [HttpPost("admin/login")]
-        public async Task<IActionResult> AdminLogin(AdminLoginRequest request)
+        [HttpPost("login")]
+        public async Task<IActionResult> Login(LoginRequest request)
         {
-            var result = await _mediator.Send(new AdminLoginCommand(request.Username, request.Password));
+            var result = await _mediator.Send(new LoginCommand(request.Username, request.Password));
             if (result == null)
                 return Unauthorized();
 
-            return Ok(new { adminId = result.UserId, username = result.Username, fullName = result.FullName, token = result.Token });
-        }
-
-        // İlkel giriş kontrolü - gerçek auth (Azure AD/cihaz bazlı) gelince kaldırılacak.
-        [HttpPost("courier/login")]
-        public async Task<IActionResult> CourierLogin(CourierLoginRequest request)
-        {
-            var result = await _mediator.Send(new CourierLoginCommand(request.Username, request.Password));
-            if (result == null)
-                return Unauthorized();
-
-            return Ok(new { courierId = result.UserId, username = result.Username, fullName = result.FullName, token = result.Token });
+            return Ok(new
+            {
+                userId = result.UserId,
+                username = result.Username,
+                fullName = result.FullName,
+                role = result.Role.ToString(),
+                token = result.Token
+            });
         }
 
         // Kurye kendi vardiya durumunu (online/offline) değiştirir - mobil app
@@ -63,6 +61,27 @@ namespace CourierDTS.Controllers
                 return NotFound();
 
             return Ok(new { courierId = request.CourierId, isActive = request.IsActive });
+        }
+
+        // Kurye ana ekranı: kendine atanmış araçları listeler.
+        [HttpGet("courier/vehicles")]
+        public async Task<IActionResult> GetMyVehicles([FromQuery] int courierId)
+        {
+            return Ok(await _mediator.Send(new GetMyVehiclesQuery(courierId)));
+        }
+
+        // Kurye, kendine atanmış araçlardan birini aktif araç olarak seçer.
+        [HttpPut("courier/active-vehicle")]
+        public async Task<IActionResult> SetCourierActiveVehicle(SetCourierActiveVehicleRequest request)
+        {
+            var outcome = await _mediator.Send(new SetCourierActiveVehicleCommand(request.CourierId, request.VehicleId));
+
+            return outcome switch
+            {
+                SetCourierActiveVehicleOutcome.CourierNotFound => NotFound("Kurye bulunamadı."),
+                SetCourierActiveVehicleOutcome.VehicleNotAssignedToCourier => BadRequest("Bu araç bu kuryeye atanmamış."),
+                _ => Ok(new { courierId = request.CourierId, activeVehicleId = request.VehicleId })
+            };
         }
 
         // 5.1 Dashboard ve Canlı Takip: o günkü toplam/yoldaki/teslim edilen/hasarlı-
@@ -98,6 +117,25 @@ namespace CourierDTS.Controllers
                 return NotFound();
 
             return Ok(location);
+        }
+
+        // "Etkileşime geç": kurye seçtiği lokasyona (kendi GPS'ine göre) yeterince
+        // yakın mı kontrol eder - paket al/bırak sekmesi ancak bu onaylanırsa açılmalı.
+        [HttpPost("locations/{id}/checkin")]
+        public async Task<IActionResult> CheckLocationProximity(int id, LocationCheckInRequest request)
+        {
+            var result = await _mediator.Send(new CheckLocationProximityQuery(id, request.Latitude, request.Longitude));
+            if (!result.Found)
+                return NotFound();
+
+            if (!result.WithinRange)
+                return BadRequest(new
+                {
+                    message = "Lütfen seçilen konumda olduğunuzdan emin olun, konuma biraz daha yaklaşın, eğer bir hata olduğunu düşünüyorsanız yöneticinizle iletişime geçin.",
+                    distanceMeters = result.DistanceMeters
+                });
+
+            return Ok(new { withinRange = true, distanceMeters = result.DistanceMeters });
         }
 
         [HttpDelete("locations/{id}")]
@@ -210,7 +248,7 @@ namespace CourierDTS.Controllers
         public async Task<IActionResult> CreatePackage(CreatePackageRequest request)
         {
             var package = await _mediator.Send(new CreatePackageCommand(
-                request.Barcode, request.Description, request.Priority, request.PickupLocationId, request.DropoffLocationId));
+                request.Barcode, request.Title, request.Description, request.Priority, request.PickupLocationId, request.DropoffLocationId));
 
             return StatusCode(201, package);
         }
@@ -228,7 +266,7 @@ namespace CourierDTS.Controllers
         public async Task<IActionResult> UpdatePackage(int id, UpdatePackageRequest request)
         {
             var package = await _mediator.Send(new UpdatePackageCommand(
-                id, request.Barcode, request.Description, request.Priority, request.PickupLocationId, request.DropoffLocationId));
+                id, request.Barcode, request.Title, request.Description, request.Priority, request.PickupLocationId, request.DropoffLocationId));
 
             if (package == null)
                 return NotFound();
@@ -309,11 +347,28 @@ namespace CourierDTS.Controllers
         [HttpPost("journeys/start")]
         public async Task<IActionResult> StartJourney(StartJourneyRequest request)
         {
-            var journeyId = await _mediator.Send(new StartJourneyCommand(request.CourierId, request.StartLocationId, request.EndLocationId));
+            var journeyId = await _mediator.Send(new StartJourneyCommand(
+                request.CourierId, request.EndLocationId, request.MaterialIds, request.PlannedPath, request.PlannedDistanceMeters));
+
             if (journeyId == null)
                 return BadRequest("Kuryenin zaten aktif bir seferi var, yeni sefer başlatılamaz.");
 
             return Ok(new { journeyId });
+        }
+
+        // Kurye planlanan rotadan sapıp farklı bir yol tercih ettiğinde, frontend'in
+        // yeniden çizdiği güzergah buradan gönderilir - sefer için "güncel" plan olur.
+        [HttpPut("journeys/{id}/replan")]
+        public async Task<IActionResult> ReplanJourneyRoute(int id, ReplanJourneyRouteRequest request)
+        {
+            var outcome = await _mediator.Send(new ReplanJourneyRouteCommand(id, request.PlannedPath, request.PlannedDistanceMeters));
+
+            return outcome switch
+            {
+                ReplanJourneyRouteOutcome.NotFound => NotFound(),
+                ReplanJourneyRouteOutcome.NotInProgress => BadRequest("Bu sefer artık aktif değil."),
+                _ => NoContent()
+            };
         }
 
         // Kurye hedefe yaklaşınca mobil app'te çıkan "Bitir" butonuna basınca çağrılır.
@@ -327,6 +382,20 @@ namespace CourierDTS.Controllers
                 CompleteJourneyOutcome.NotFound => NotFound(),
                 CompleteJourneyOutcome.AlreadyFinished => BadRequest("Bu sefer zaten tamamlanmış/iptal edilmiş."),
                 CompleteJourneyOutcome.HasUndeliveredMaterials => BadRequest("Kurye üzerinde henüz teslim edilmemiş materyal varken sefer sonlandırılamaz."),
+                _ => NoContent()
+            };
+        }
+
+        // "Emin misin?" onayından sonra yolculuğu iptal eder.
+        [HttpPut("journeys/{id}/cancel")]
+        public async Task<IActionResult> CancelJourney(int id)
+        {
+            var outcome = await _mediator.Send(new CancelJourneyCommand(id));
+
+            return outcome switch
+            {
+                CancelJourneyOutcome.NotFound => NotFound(),
+                CancelJourneyOutcome.AlreadyFinished => BadRequest("Bu sefer zaten tamamlanmış/iptal edilmiş."),
                 _ => NoContent()
             };
         }
@@ -349,11 +418,13 @@ namespace CourierDTS.Controllers
             return Ok(await _mediator.Send(new GetTelemetryQuery(journeyId)));
         }
 
+        // Kurye hedefe yaklaştığında frontend'in "Hedefe Vardım" butonunu otomatik
+        // çıkarabilmesi için, her telemetri cevabında isArrived dönülüyor.
         [HttpPost("telemetry/batch")]
         public async Task<IActionResult> TelemetryBatch(TelemetryBatchRequest request)
         {
-            await _mediator.Send(new TelemetryBatchCommand(request));
-            return Ok();
+            var result = await _mediator.Send(new TelemetryBatchCommand(request));
+            return Ok(new { storedCount = result.StoredCount, isArrived = result.IsArrived, distanceMeters = result.DistanceMeters });
         }
     }
 }
