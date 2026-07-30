@@ -69,13 +69,8 @@ try
 
     // Configure the HTTP request pipeline.
 
-    // Sadece geliştirme ortamında açık - API şemasını (endpoint/DTO listesini)
-    // canlıda dışarı sızdırmamak için.
-    if (app.Environment.IsDevelopment())
-    {
-        app.UseSwagger();
-        app.UseSwaggerUI();
-    }
+    app.UseSwagger();
+    app.UseSwaggerUI();
 
     app.UseHttpsRedirection();
 
