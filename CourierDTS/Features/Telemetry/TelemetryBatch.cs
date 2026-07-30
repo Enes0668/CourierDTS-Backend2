@@ -21,7 +21,7 @@ namespace CourierDTS.Features.Telemetry
             _db = db;
             _logger = logger;
         }
-
+        
         public async Task<TelemetryBatchResult> Handle(TelemetryBatchCommand command, CancellationToken cancellationToken)
         {
             var request = command.Request;
