@@ -1,5 +1,6 @@
 using MediatR;
 using SqlKata.Execution;
+using CourierDTS.Common;
 using CourierDTS.Models;
 
 namespace CourierDTS.Features.Dashboard
@@ -18,12 +19,20 @@ namespace CourierDTS.Features.Dashboard
 
         public async Task<DashboardSummary> Handle(GetDashboardSummaryQuery request, CancellationToken cancellationToken)
         {
-            var todayStart = DateTime.UtcNow.Date;
-            var tomorrowStart = todayStart.AddDays(1);
+            // "Bugün" Türkiye takvim gününe göre hesaplanıyor. Materials.CreatedAt artık
+            // Türkiye saati olarak yazılıyor (TurkeyTime.Now, bkz. CreatePackage.cs), bu
+            // yüzden o sütuna karşı Türkiye gün sınırı doğrudan kullanılıyor. Material_Logs.ActionTime
+            // ise mobil cihazdan geldiği gibi gerçek UTC olarak saklanıyor - aynı Türkiye
+            // takvim gününü ifade eden sınırın gerçek UTC karşılığına çevrilmesi gerekiyor
+            // (Türkiye UTC+3, DST uygulamıyor).
+            var turkeyToday = TurkeyTime.Now.Date;
+            var turkeyTomorrow = turkeyToday.AddDays(1);
+            var actionTimeTodayStart = turkeyToday.AddHours(-3);
+            var actionTimeTomorrowStart = turkeyTomorrow.AddHours(-3);
 
             var totalToday = (await _db.Query("Materials")
-                .Where("CreatedAt", ">=", todayStart)
-                .Where("CreatedAt", "<", tomorrowStart)
+                .Where("CreatedAt", ">=", turkeyToday)
+                .Where("CreatedAt", "<", turkeyTomorrow)
                 .GetAsync<Material>(cancellationToken: cancellationToken)).Count();
 
             var inTransit = (await _db.Query("Materials")
@@ -32,15 +41,15 @@ namespace CourierDTS.Features.Dashboard
 
             var deliveredToday = (await _db.Query("Material_Logs")
                 .Where("ActionType", (int)PackageActionType.Delivered)
-                .Where("ActionTime", ">=", todayStart)
-                .Where("ActionTime", "<", tomorrowStart)
+                .Where("ActionTime", ">=", actionTimeTodayStart)
+                .Where("ActionTime", "<", actionTimeTomorrowStart)
                 .GetAsync<Material_Log>(cancellationToken: cancellationToken))
                 .Select(l => l.PackageId).Distinct().Count();
 
             var damagedOrLostToday = (await _db.Query("Material_Logs")
                 .WhereIn("ActionType", new[] { (int)PackageActionType.Damaged, (int)PackageActionType.Lost })
-                .Where("ActionTime", ">=", todayStart)
-                .Where("ActionTime", "<", tomorrowStart)
+                .Where("ActionTime", ">=", actionTimeTodayStart)
+                .Where("ActionTime", "<", actionTimeTomorrowStart)
                 .GetAsync<Material_Log>(cancellationToken: cancellationToken))
                 .Select(l => l.PackageId).Distinct().Count();
 

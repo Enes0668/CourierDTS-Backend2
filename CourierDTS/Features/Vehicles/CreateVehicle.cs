@@ -1,5 +1,6 @@
 using MediatR;
 using SqlKata.Execution;
+using CourierDTS.Common;
 using CourierDTS.Models;
 
 namespace CourierDTS.Features.Vehicles
@@ -19,7 +20,7 @@ namespace CourierDTS.Features.Vehicles
 
         public async Task<Vehicle> Handle(CreateVehicleCommand request, CancellationToken cancellationToken)
         {
-            var createdAt = DateTime.UtcNow;
+            var createdAt = TurkeyTime.Now;
 
             var newId = await _db.Query("Vehicles").InsertGetIdAsync<int>(new
             {

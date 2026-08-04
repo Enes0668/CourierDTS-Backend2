@@ -1,5 +1,6 @@
 using MediatR;
 using SqlKata.Execution;
+using CourierDTS.Common;
 using CourierDTS.Models;
 
 namespace CourierDTS.Features.Locations
@@ -25,7 +26,7 @@ namespace CourierDTS.Features.Locations
 
         public async Task<Location> Handle(CreateLocationCommand request, CancellationToken cancellationToken)
         {
-            var createdAt = DateTime.UtcNow;
+            var createdAt = TurkeyTime.Now;
 
             var newId = await _db.Query("Locations").InsertGetIdAsync<int>(new
             {

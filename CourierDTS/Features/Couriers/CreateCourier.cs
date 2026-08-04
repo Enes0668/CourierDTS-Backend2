@@ -1,6 +1,7 @@
 using MediatR;
 using SqlKata.Execution;
 using CourierDTS.Auth;
+using CourierDTS.Common;
 using CourierDTS.Models;
 
 namespace CourierDTS.Features.Couriers
@@ -39,7 +40,8 @@ namespace CourierDTS.Features.Couriers
                 request.Phone,
                 request.ActiveVehicleId,
                 IsActive = false,
-                PasswordHash = passwordHash
+                PasswordHash = passwordHash,
+                CreatedAt = TurkeyTime.Now
             }, cancellationToken: cancellationToken);
 
             _logger.LogInformation("Courier {CourierId} created ({Username} - {FullName})", newId, request.Username, request.FullName);

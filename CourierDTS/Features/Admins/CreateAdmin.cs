@@ -1,6 +1,7 @@
 using MediatR;
 using SqlKata.Execution;
 using CourierDTS.Auth;
+using CourierDTS.Common;
 using CourierDTS.Models;
 
 namespace CourierDTS.Features.Admins
@@ -28,7 +29,8 @@ namespace CourierDTS.Features.Admins
                 request.Username,
                 request.FullName,
                 request.Phone,
-                PasswordHash = passwordHash
+                PasswordHash = passwordHash,
+                CreatedAt = TurkeyTime.Now
             }, cancellationToken: cancellationToken);
 
             _logger.LogInformation("Admin {AdminId} created ({Username} - {FullName})", newId, request.Username, request.FullName);

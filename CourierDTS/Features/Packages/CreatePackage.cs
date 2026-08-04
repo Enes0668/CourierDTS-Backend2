@@ -1,5 +1,6 @@
 using MediatR;
 using SqlKata.Execution;
+using CourierDTS.Common;
 using CourierDTS.Models;
 
 namespace CourierDTS.Features.Packages
@@ -27,7 +28,7 @@ namespace CourierDTS.Features.Packages
 
         public async Task<Material> Handle(CreatePackageCommand request, CancellationToken cancellationToken)
         {
-            var createdAt = DateTime.UtcNow;
+            var createdAt = TurkeyTime.Now;
 
             var newId = await _db.Query("Materials").InsertGetIdAsync<int>(new
             {
