@@ -1,6 +1,7 @@
 using System.Text.Json;
 using MediatR;
 using SqlKata.Execution;
+using CourierDTS.Common;
 using CourierDTS.Dtos;
 using CourierDTS.Models;
 
@@ -57,7 +58,7 @@ namespace CourierDTS.Features.Journeys
                 EndLocId = request.EndLocationId,
                 PlannedPath = JsonSerializer.Serialize(request.PlannedPath),
                 request.PlannedDistanceMeters,
-                StartTime = DateTime.UtcNow,
+                StartTime = TurkeyTime.Now,
                 Status = (int)JourneyStatus.InProgress
             }, cancellationToken: cancellationToken);
 

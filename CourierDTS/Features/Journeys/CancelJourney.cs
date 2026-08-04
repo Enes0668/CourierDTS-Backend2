@@ -45,7 +45,7 @@ namespace CourierDTS.Features.Journeys
             await _db.Query("Courier_Tours").Where("Id", request.JourneyId).UpdateAsync(new
             {
                 Status = (int)JourneyStatus.Cancelled,
-                EndTime = DateTime.UtcNow,
+                EndTime = TurkeyTime.Now,
                 ActualDistanceMeters = route.ActualDistanceMeters,
                 ArrivalLatitude = route.LastLatitude,
                 ArrivalLongitude = route.LastLongitude
