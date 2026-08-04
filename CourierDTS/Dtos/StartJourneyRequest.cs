@@ -5,6 +5,11 @@ namespace CourierDTS.Dtos
     {
         public int CourierId { get; set; }
 
+        // Kuryenin sefere başlarken içinde bulunduğu kayıtlı Location - frontend
+        // bunu GPS'e en yakın (5km içindeki) kayıtlı merkezden otomatik dolduruyor.
+        // Eşleşen merkez yoksa null gelir (Courier_Tour.StartLocId zaten nullable).
+        public int? StartLocationId { get; set; }
+
         // Hedef, kuryenin lokasyon listesinden seçtiği kayıtlı bir Location.
         public int EndLocationId { get; set; }
 

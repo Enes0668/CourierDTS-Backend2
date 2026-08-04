@@ -11,6 +11,7 @@ namespace CourierDTS.Features.Journeys
     // tarafından izin verilmeyecektir" - 3. Kullanıcı Rolleri ve Yetkiler).
     public record StartJourneyCommand(
         int CourierId,
+        int? StartLocationId,
         int EndLocationId,
         List<int> MaterialIds,
         List<PlannedPathPoint> PlannedPath,
@@ -52,6 +53,7 @@ namespace CourierDTS.Features.Journeys
             {
                 request.CourierId,
                 VehicleId = courier?.ActiveVehicleId,
+                StartLocId = request.StartLocationId,
                 EndLocId = request.EndLocationId,
                 PlannedPath = JsonSerializer.Serialize(request.PlannedPath),
                 request.PlannedDistanceMeters,
