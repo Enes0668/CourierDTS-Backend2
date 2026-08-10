@@ -9,7 +9,7 @@ namespace CourierDTS.Features.Couriers
     public record CreateCourierCommand(
         string Username,
         string FullName,
-        char Sex,
+        char? Sex,
         DateOnly DateOfBirth,
         string Phone,
         int? ActiveVehicleId,

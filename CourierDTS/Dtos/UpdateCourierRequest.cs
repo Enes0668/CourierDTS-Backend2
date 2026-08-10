@@ -5,7 +5,7 @@ namespace CourierDTS.Dtos
     {
         public string Username { get; set; } = string.Empty;
         public string FullName { get; set; } = string.Empty;
-        public char Sex { get; set; }
+        public char? Sex { get; set; }
         public DateOnly DateOfBirth { get; set; }
         public string Phone { get; set; } = string.Empty;
         public int? ActiveVehicleId { get; set; }

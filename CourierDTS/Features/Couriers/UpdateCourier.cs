@@ -8,7 +8,7 @@ namespace CourierDTS.Features.Couriers
         int Id,
         string Username,
         string FullName,
-        char Sex,
+        char? Sex,
         DateOnly DateOfBirth,
         string Phone,
         int? ActiveVehicleId) : IRequest<CourierSummaryDto?>;
