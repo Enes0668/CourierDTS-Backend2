@@ -13,6 +13,8 @@ namespace CourierDTS.Features.Journeys
     public record StartJourneyCommand(
         int CourierId,
         int? StartLocationId,
+        double? StartLatitude,
+        double? StartLongitude,
         int EndLocationId,
         List<int> MaterialIds,
         List<PlannedPathPoint> PlannedPath,
@@ -55,6 +57,8 @@ namespace CourierDTS.Features.Journeys
                 request.CourierId,
                 VehicleId = courier?.ActiveVehicleId,
                 StartLocId = request.StartLocationId,
+                StartLatitude = request.StartLatitude,
+                StartLongitude = request.StartLongitude,
                 EndLocId = request.EndLocationId,
                 PlannedPath = JsonSerializer.Serialize(request.PlannedPath),
                 request.PlannedDistanceMeters,

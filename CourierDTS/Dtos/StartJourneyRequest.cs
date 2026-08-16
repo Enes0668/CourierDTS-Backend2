@@ -10,6 +10,12 @@ namespace CourierDTS.Dtos
         // Eşleşen merkez yoksa null gelir (Courier_Tour.StartLocId zaten nullable).
         public int? StartLocationId { get; set; }
 
+        // Kuryenin GPS'ten okuduğu ham başlangıç koordinatı - StartLocationId'nin
+        // 5km içinde eşleşen bir Location bulamadığı durumlarda da sefer
+        // başlatılabilsin diye ayrıca gönderiliyor.
+        public double? StartLatitude { get; set; }
+        public double? StartLongitude { get; set; }
+
         // Hedef, kuryenin lokasyon listesinden seçtiği kayıtlı bir Location.
         public int EndLocationId { get; set; }
 
@@ -17,8 +23,7 @@ namespace CourierDTS.Dtos
         public List<int> MaterialIds { get; set; } = new();
 
         // Leaflet'te çizilen önerilen güzergahın koordinat dizisi (sunucu bunu
-        // yeniden hesaplamıyor, sadece saklıyor). İlk nokta aynı zamanda seferin
-        // başlangıç konumu - ayrıca bir StartLatitude/Longitude tutulmuyor.
+        // yeniden hesaplamıyor, sadece saklıyor).
         public List<PlannedPathPoint> PlannedPath { get; set; } = new();
         public double PlannedDistanceMeters { get; set; }
     }

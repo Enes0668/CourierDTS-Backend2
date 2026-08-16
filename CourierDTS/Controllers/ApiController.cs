@@ -398,7 +398,8 @@ namespace CourierDTS.Controllers
         public async Task<IActionResult> StartJourney(StartJourneyRequest request)
         {
             var journeyId = await _mediator.Send(new StartJourneyCommand(
-                request.CourierId, request.StartLocationId, request.EndLocationId, request.MaterialIds, request.PlannedPath, request.PlannedDistanceMeters));
+                request.CourierId, request.StartLocationId, request.StartLatitude, request.StartLongitude,
+                request.EndLocationId, request.MaterialIds, request.PlannedPath, request.PlannedDistanceMeters));
 
             if (journeyId == null)
                 return BadRequest("Kuryenin zaten aktif bir seferi var, yeni sefer başlatılamaz.");

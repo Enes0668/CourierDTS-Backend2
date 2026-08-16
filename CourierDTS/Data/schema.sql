@@ -112,15 +112,18 @@ ALTER TABLE "Vehicles" ADD COLUMN IF NOT EXISTS "CreatedAt" TIMESTAMPTZ NOT NULL
 
 -- Courier_Tours (eski adı: Journeys) - kuryenin başlattığı tek bir sefer.
 -- StartLocId nullable: sefer artık kuryenin canlı GPS'inden başlıyor (kayıtlı
--- bir Location'a bağlı olmak zorunda değil) - gerçek başlangıç noktası ayrıca
--- saklanmıyor, PlannedPath'in ilk noktasından (güncel rota) ya da GPS_Logs'un
--- ilk satırından (gerçekleşen) türetiliyor. EndLocId hâlâ zorunlu - hedef her
--- zaman kayıtlı bir Location.
+-- bir Location'a bağlı olmak zorunda değil) - StartLocId sadece "biliniyorsa
+-- hangi kayıtlı noktaya yakındı" bilgisini taşıyan opsiyonel/best-effort bir
+-- etiket. Gerçek başlangıç konumu StartLatitude/StartLongitude'da ayrıca ham
+-- koordinat olarak saklanıyor (frontend GPS'ten okuduğu değeri buraya
+-- gönderiyor). EndLocId hâlâ zorunlu - hedef her zaman kayıtlı bir Location.
 CREATE TABLE IF NOT EXISTS "Courier_Tours" (
     "Id" SERIAL PRIMARY KEY,
     "CourierId" INTEGER NOT NULL,
     "VehicleId" INTEGER NULL,
     "StartLocId" INTEGER NULL,
+    "StartLatitude" DOUBLE PRECISION NULL,
+    "StartLongitude" DOUBLE PRECISION NULL,
     "EndLocId" INTEGER NOT NULL,
     "PlannedPath" TEXT NULL,
     "PlannedDistanceMeters" DOUBLE PRECISION NULL,
@@ -143,11 +146,11 @@ ALTER TABLE "Courier_Tours" ADD COLUMN IF NOT EXISTS "ArrivalLatitude" DOUBLE PR
 ALTER TABLE "Courier_Tours" ADD COLUMN IF NOT EXISTS "ArrivalLongitude" DOUBLE PRECISION NULL;
 -- StartLocId artık zorunlu değil - var olan kurulumlarda NOT NULL olabilir.
 ALTER TABLE "Courier_Tours" ALTER COLUMN "StartLocId" DROP NOT NULL;
--- Kısa süre önce eklenmiş StartLatitude/StartLongitude kolonları gereksiz
--- (PlannedPath'in ilk noktasıyla/GPS_Logs'la aynı bilgiyi tekrar ediyordu) -
--- var olan kurulumlarda oluşmuşsa düşürülüyor.
-ALTER TABLE "Courier_Tours" DROP COLUMN IF EXISTS "StartLatitude";
-ALTER TABLE "Courier_Tours" DROP COLUMN IF EXISTS "StartLongitude";
+-- Kuryenin ham GPS koordinatı - frontend'in gönderdiği StartLocId'nin 5km
+-- içinde eşleşen bir Location bulamadığı durumlarda da sefer başlatılabilsin
+-- diye eklendi (StartLocId artık sadece best-effort bir etiket).
+ALTER TABLE "Courier_Tours" ADD COLUMN IF NOT EXISTS "StartLatitude" DOUBLE PRECISION NULL;
+ALTER TABLE "Courier_Tours" ADD COLUMN IF NOT EXISTS "StartLongitude" DOUBLE PRECISION NULL;
 
 -- Materials (eski adı: Packages) - yönetici tarafından oluşturulan tıbbi numune/paket.
 CREATE TABLE IF NOT EXISTS "Materials" (

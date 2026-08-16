@@ -16,10 +16,16 @@ namespace CourierDTS.Models
         public Vehicle? Vehicle { get; set; }
 
         // Nullable: sefer artık kuryenin canlı GPS'inden başlıyor, kayıtlı bir
-        // Location'a bağlı olmak zorunda değil - gerçek başlangıç noktası PlannedPath'in
-        // ilk noktasında (güncel rota) veya GPS_Logs'un ilk satırında (gerçekleşen).
+        // Location'a bağlı olmak zorunda değil - StartLocId sadece "biliniyorsa
+        // hangi kayıtlı noktaya yakındı" bilgisini taşıyan opsiyonel/best-effort
+        // bir etiket, gerçek başlangıç konumu StartLatitude/StartLongitude'da.
         public int? StartLocId { get; set; }
         public Location? StartLocation { get; set; }
+
+        // Kuryenin sefere başlarken bildirdiği ham GPS koordinatı - StartLocId'nin
+        // 5km içinde eşleşen kayıtlı bir Location'a bağlı olmasını beklemez.
+        public double? StartLatitude { get; set; }
+        public double? StartLongitude { get; set; }
 
         public int EndLocId { get; set; }
         public Location EndLocation { get; set; } = null!;
