@@ -19,7 +19,9 @@ namespace CourierDTS.Features.Journeys
     // PlannedDistanceMeters her seferinde güncellendiği için, sefer sonundaki
     // sapma yüzdesi (DistanceDeviationPercent) her zaman EN SON kabul edilen
     // plana göre hesaplanır, seferin en başındaki ilk plana göre değil.
-    public record ReplanJourneyRouteCommand(int JourneyId, List<PlannedPathPoint> PlannedPath, double PlannedDistanceMeters) : IRequest<ReplanJourneyRouteOutcome>;
+    // EndLocationId opsiyonel: kurye günün sonraki durağına geçtiğinde gönderilir,
+    // gönderilmezse (null) mevcut EndLocId'ye dokunulmaz.
+    public record ReplanJourneyRouteCommand(int JourneyId, List<PlannedPathPoint> PlannedPath, double PlannedDistanceMeters, int? EndLocationId) : IRequest<ReplanJourneyRouteOutcome>;
 
     public class ReplanJourneyRouteHandler : IRequestHandler<ReplanJourneyRouteCommand, ReplanJourneyRouteOutcome>
     {
@@ -41,11 +43,16 @@ namespace CourierDTS.Features.Journeys
             if (journey.Status != JourneyStatus.InProgress)
                 return ReplanJourneyRouteOutcome.NotInProgress;
 
-            await _db.Query("Courier_Tours").Where("Id", request.JourneyId).UpdateAsync(new
+            var updateFields = new Dictionary<string, object?>
             {
-                PlannedPath = JsonSerializer.Serialize(request.PlannedPath),
-                request.PlannedDistanceMeters
-            }, cancellationToken: cancellationToken);
+                ["PlannedPath"] = JsonSerializer.Serialize(request.PlannedPath),
+                ["PlannedDistanceMeters"] = request.PlannedDistanceMeters
+            };
+
+            if (request.EndLocationId.HasValue)
+                updateFields["EndLocId"] = request.EndLocationId.Value;
+
+            await _db.Query("Courier_Tours").Where("Id", request.JourneyId).UpdateAsync(updateFields, cancellationToken: cancellationToken);
 
             _logger.LogInformation("Journey {JourneyId} route replanned (new planned distance {Distance}m)", request.JourneyId, request.PlannedDistanceMeters);
 

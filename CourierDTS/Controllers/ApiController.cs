@@ -411,7 +411,7 @@ namespace CourierDTS.Controllers
         [HttpPut("journeys/{id}/replan")]
         public async Task<IActionResult> ReplanJourneyRoute(int id, ReplanJourneyRouteRequest request)
         {
-            var outcome = await _mediator.Send(new ReplanJourneyRouteCommand(id, request.PlannedPath, request.PlannedDistanceMeters));
+            var outcome = await _mediator.Send(new ReplanJourneyRouteCommand(id, request.PlannedPath, request.PlannedDistanceMeters, request.EndLocationId));
 
             return outcome switch
             {
