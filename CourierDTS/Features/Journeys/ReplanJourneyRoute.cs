@@ -10,6 +10,7 @@ namespace CourierDTS.Features.Journeys
     {
         NotFound,
         NotInProgress,
+        InvalidEndLocation,
         Replanned
     }
 
@@ -42,6 +43,21 @@ namespace CourierDTS.Features.Journeys
 
             if (journey.Status != JourneyStatus.InProgress)
                 return ReplanJourneyRouteOutcome.NotInProgress;
+
+            // Geçersiz bir endLocationId DB'ye yazılmadan önce doğrulanıyor - aksi halde
+            // Postgres FK constraint hatasıyla yakalanmamış bir exception'a (500) düşüyordu.
+            if (request.EndLocationId.HasValue)
+            {
+                var endLocation = await _db.Query("Locations")
+                    .Where("Id", request.EndLocationId.Value)
+                    .FirstOrDefaultAsync<Location>(cancellationToken: cancellationToken);
+
+                if (endLocation == null)
+                {
+                    _logger.LogWarning("Replan rejected for journey {JourneyId}: endLocationId {EndLocationId} not found", request.JourneyId, request.EndLocationId);
+                    return ReplanJourneyRouteOutcome.InvalidEndLocation;
+                }
+            }
 
             var updateFields = new Dictionary<string, object?>
             {

@@ -7,9 +7,16 @@ using CourierDTS.Models;
 
 namespace CourierDTS.Features.Journeys
 {
-    // null dönüşü: kuryenin zaten InProgress bir seferi var, yenisine izin verilmiyor
-    // ("Kuryenin aktif bir dağıtımı varken ikinci bir dağıtıma çıkmasına API
-    // tarafından izin verilmeyecektir" - 3. Kullanıcı Rolleri ve Yetkiler).
+    public enum StartJourneyOutcome
+    {
+        AlreadyActive,
+        InvalidStartLocation,
+        InvalidEndLocation,
+        Started
+    }
+
+    public record StartJourneyResult(StartJourneyOutcome Outcome, int? JourneyId);
+
     public record StartJourneyCommand(
         int CourierId,
         int? StartLocationId,
@@ -18,9 +25,9 @@ namespace CourierDTS.Features.Journeys
         int EndLocationId,
         List<int> MaterialIds,
         List<PlannedPathPoint> PlannedPath,
-        double PlannedDistanceMeters) : IRequest<int?>;
+        double PlannedDistanceMeters) : IRequest<StartJourneyResult>;
 
-    public class StartJourneyHandler : IRequestHandler<StartJourneyCommand, int?>
+    public class StartJourneyHandler : IRequestHandler<StartJourneyCommand, StartJourneyResult>
     {
         private readonly QueryFactory _db;
         private readonly ILogger<StartJourneyHandler> _logger;
@@ -31,8 +38,10 @@ namespace CourierDTS.Features.Journeys
             _logger = logger;
         }
 
-        public async Task<int?> Handle(StartJourneyCommand request, CancellationToken cancellationToken)
+        public async Task<StartJourneyResult> Handle(StartJourneyCommand request, CancellationToken cancellationToken)
         {
+            // "Kuryenin aktif bir dağıtımı varken ikinci bir dağıtıma çıkmasına API
+            // tarafından izin verilmeyecektir" - 3. Kullanıcı Rolleri ve Yetkiler.
             var activeJourney = await _db.Query("Courier_Tours")
                 .Where("CourierId", request.CourierId)
                 .Where("Status", (int)JourneyStatus.InProgress)
@@ -41,7 +50,34 @@ namespace CourierDTS.Features.Journeys
             if (activeJourney != null)
             {
                 _logger.LogWarning("Courier {CourierId} already has an active journey {JourneyId}, rejecting new journey", request.CourierId, activeJourney.Id);
-                return null;
+                return new StartJourneyResult(StartJourneyOutcome.AlreadyActive, null);
+            }
+
+            // Location id'leri DB'ye yazılmadan önce doğrulanıyor - aksi halde geçersiz
+            // bir id, Postgres FK constraint hatasıyla yakalanmamış bir exception'a (500)
+            // düşüyordu. StartLocationId opsiyonel olduğu için sadece gönderilmişse kontrol
+            // ediliyor; EndLocationId her zaman zorunlu.
+            if (request.StartLocationId.HasValue)
+            {
+                var startLocation = await _db.Query("Locations")
+                    .Where("Id", request.StartLocationId.Value)
+                    .FirstOrDefaultAsync<Location>(cancellationToken: cancellationToken);
+
+                if (startLocation == null)
+                {
+                    _logger.LogWarning("Start journey rejected: startLocationId {StartLocationId} not found", request.StartLocationId);
+                    return new StartJourneyResult(StartJourneyOutcome.InvalidStartLocation, null);
+                }
+            }
+
+            var endLocation = await _db.Query("Locations")
+                .Where("Id", request.EndLocationId)
+                .FirstOrDefaultAsync<Location>(cancellationToken: cancellationToken);
+
+            if (endLocation == null)
+            {
+                _logger.LogWarning("Start journey rejected: endLocationId {EndLocationId} not found", request.EndLocationId);
+                return new StartJourneyResult(StartJourneyOutcome.InvalidEndLocation, null);
             }
 
             // Journey'nin hangi araçla yapıldığı, courier'ın o anki ActiveVehicleId'sinden
@@ -79,7 +115,7 @@ namespace CourierDTS.Features.Journeys
 
             _logger.LogInformation("Journey {JourneyId} started for courier {CourierId} (vehicle {VehicleId})", newId, request.CourierId, courier?.ActiveVehicleId);
 
-            return newId;
+            return new StartJourneyResult(StartJourneyOutcome.Started, newId);
         }
     }
 }

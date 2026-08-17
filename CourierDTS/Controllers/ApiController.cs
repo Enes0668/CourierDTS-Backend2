@@ -397,14 +397,17 @@ namespace CourierDTS.Controllers
         [HttpPost("journeys/start")]
         public async Task<IActionResult> StartJourney(StartJourneyRequest request)
         {
-            var journeyId = await _mediator.Send(new StartJourneyCommand(
+            var result = await _mediator.Send(new StartJourneyCommand(
                 request.CourierId, request.StartLocationId, request.StartLatitude, request.StartLongitude,
                 request.EndLocationId, request.MaterialIds, request.PlannedPath, request.PlannedDistanceMeters));
 
-            if (journeyId == null)
-                return BadRequest("Kuryenin zaten aktif bir seferi var, yeni sefer başlatılamaz.");
-
-            return Ok(new { journeyId });
+            return result.Outcome switch
+            {
+                StartJourneyOutcome.AlreadyActive => BadRequest("Kuryenin zaten aktif bir seferi var, yeni sefer başlatılamaz."),
+                StartJourneyOutcome.InvalidStartLocation => BadRequest("Geçersiz başlangıç konumu (startLocationId)."),
+                StartJourneyOutcome.InvalidEndLocation => BadRequest("Geçersiz hedef konum (endLocationId)."),
+                _ => Ok(new { journeyId = result.JourneyId })
+            };
         }
 
         // Kurye planlanan rotadan sapıp farklı bir yol tercih ettiğinde, frontend'in
@@ -418,6 +421,7 @@ namespace CourierDTS.Controllers
             {
                 ReplanJourneyRouteOutcome.NotFound => NotFound(),
                 ReplanJourneyRouteOutcome.NotInProgress => BadRequest("Bu sefer artık aktif değil."),
+                ReplanJourneyRouteOutcome.InvalidEndLocation => BadRequest("Geçersiz hedef konum (endLocationId)."),
                 _ => NoContent()
             };
         }
