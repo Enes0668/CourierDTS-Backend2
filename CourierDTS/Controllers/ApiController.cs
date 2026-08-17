@@ -367,10 +367,11 @@ namespace CourierDTS.Controllers
 
         // Nokta Atışı Rota İzleme: haritada bir materyal (barkod) aratıldığında,
         // yalnızca o materyal kuryenin zimmetindeyken geçilen güzergahı döner.
-        [HttpGet("packages/route")]
-        public async Task<IActionResult> GetMaterialRoute([FromQuery] string barcode)
+        // POST: barkod (tıbbi numune kimliği) URL'de/access log'larda kalmasın diye body'de.
+        [HttpPost("packages/route")]
+        public async Task<IActionResult> GetMaterialRoute(GetMaterialRouteRequest request)
         {
-            var route = await _mediator.Send(new GetMaterialRouteQuery(barcode));
+            var route = await _mediator.Send(new GetMaterialRouteQuery(request.Barcode));
             if (route == null)
                 return NotFound();
 
@@ -381,10 +382,11 @@ namespace CourierDTS.Controllers
         // hangi eylemle güncellendi (asla silinmeyen kayıt). packageId verilirse
         // sadece o paketin geçmişiyle sınırlanır (ör. "bu paket ne zaman PickedUp
         // oldu" sorusu için).
-        [HttpGet("packagehistories")]
-        public async Task<IActionResult> GetPackageHistories([FromQuery] int? packageId, [FromQuery] int? page, [FromQuery] int? pageSize)
+        // POST: packageId URL'de/access log'larda kalmasın diye body'de.
+        [HttpPost("packagehistories")]
+        public async Task<IActionResult> GetPackageHistories(GetPackageHistoriesRequest request)
         {
-            return Ok(await _mediator.Send(new GetPackageHistoriesQuery(packageId, page, pageSize)));
+            return Ok(await _mediator.Send(new GetPackageHistoriesQuery(request.PackageId, request.Page, request.PageSize)));
         }
 
         [HttpPost("packages/syncactions")]
@@ -457,8 +459,8 @@ namespace CourierDTS.Controllers
 
         // Admin görünümü: tüm seferleri (iş emirlerini) listeler, en yeniden eskiye.
         // courierId verilirse sadece o kuryeye ait seferlerle sınırlanır. Buradan
-        // alınan Id ile GET /api/telemetry?journeyId=X çağrılıp o seferin GPS
-        // rotasına ulaşılabilir.
+        // alınan Id ile POST /api/telemetry (body: { journeyId }) çağrılıp o seferin
+        // GPS rotasına ulaşılabilir.
         [HttpGet("journeys")]
         public async Task<IActionResult> GetJourneys([FromQuery] int? courierId, [FromQuery] JourneyStatus? status, [FromQuery] int? page, [FromQuery] int? pageSize)
         {
@@ -467,10 +469,12 @@ namespace CourierDTS.Controllers
 
         // Admin görünümü: bir seferin GPS geçmişini, zaman sırasına göre döner
         // (haritada rota çizmek için).
-        [HttpGet("telemetry")]
-        public async Task<IActionResult> GetTelemetry([FromQuery] int journeyId)
+        // POST: journeyId (kuryenin konum geçmişine erişen bir kimlik) URL'de/access
+        // log'larda kalmasın diye body'de.
+        [HttpPost("telemetry")]
+        public async Task<IActionResult> GetTelemetry(GetTelemetryRequest request)
         {
-            return Ok(await _mediator.Send(new GetTelemetryQuery(journeyId)));
+            return Ok(await _mediator.Send(new GetTelemetryQuery(request.JourneyId)));
         }
 
         // Kurye hedefe yaklaştığında frontend'in "Hedefe Vardım" butonunu otomatik
