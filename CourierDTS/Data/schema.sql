@@ -133,7 +133,8 @@ CREATE TABLE IF NOT EXISTS "Courier_Tours" (
     "ArrivalLongitude" DOUBLE PRECISION NULL,
     "StartTime" TIMESTAMPTZ NOT NULL,
     "EndTime" TIMESTAMPTZ NULL,
-    "Status" INTEGER NOT NULL
+    "Status" INTEGER NOT NULL,
+    "CancelNotes" TEXT NULL
 );
 
 -- Var olan kurulumlarda tablo VehicleId/rota alanları olmadan yaratılmış olabilir.
@@ -151,6 +152,9 @@ ALTER TABLE "Courier_Tours" ALTER COLUMN "StartLocId" DROP NOT NULL;
 -- diye eklendi (StartLocId artık sadece best-effort bir etiket).
 ALTER TABLE "Courier_Tours" ADD COLUMN IF NOT EXISTS "StartLatitude" DOUBLE PRECISION NULL;
 ALTER TABLE "Courier_Tours" ADD COLUMN IF NOT EXISTS "StartLongitude" DOUBLE PRECISION NULL;
+-- Kurye "Rotayı İptal Et" derken yazdığı sebep - eskiden hiçbir yere kaydedilmiyordu
+-- (frontend'in gönderdiği bir yer yoktu, not sessizce kayboluyordu).
+ALTER TABLE "Courier_Tours" ADD COLUMN IF NOT EXISTS "CancelNotes" TEXT NULL;
 
 -- Materials (eski adı: Packages) - yönetici tarafından oluşturulan tıbbi numune/paket.
 CREATE TABLE IF NOT EXISTS "Materials" (

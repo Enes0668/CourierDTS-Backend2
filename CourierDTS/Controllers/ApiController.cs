@@ -443,11 +443,12 @@ namespace CourierDTS.Controllers
             };
         }
 
-        // "Emin misin?" onayından sonra yolculuğu iptal eder.
+        // "Emin misin?" onayından sonra yolculuğu iptal eder. Body opsiyonel -
+        // kuryenin iptal sebebi olarak yazdığı not (varsa) buradan gelir.
         [HttpPut("journeys/{id}/cancel")]
-        public async Task<IActionResult> CancelJourney(int id)
+        public async Task<IActionResult> CancelJourney(int id, CancelJourneyRequest? request)
         {
-            var outcome = await _mediator.Send(new CancelJourneyCommand(id));
+            var outcome = await _mediator.Send(new CancelJourneyCommand(id, request?.Notes));
 
             return outcome switch
             {

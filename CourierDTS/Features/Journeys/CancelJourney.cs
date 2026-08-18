@@ -15,7 +15,8 @@ namespace CourierDTS.Features.Journeys
     // "Yolculuğu iptal et" butonu ("emin misin?" onayından sonra) - kurye üzerindeki
     // materyallere hiç dokunmuyor (zaten Delivered/Cancelled/Damaged/Lost dışındakiler
     // olduğu sürece admin/kurye bunları başka bir sefere devredebilir), sadece seferi kapatır.
-    public record CancelJourneyCommand(int JourneyId) : IRequest<CancelJourneyOutcome>;
+    // Notes opsiyonel: kuryenin iptal sebebi olarak yazdığı serbest metin.
+    public record CancelJourneyCommand(int JourneyId, string? Notes) : IRequest<CancelJourneyOutcome>;
 
     public class CancelJourneyHandler : IRequestHandler<CancelJourneyCommand, CancelJourneyOutcome>
     {
@@ -48,7 +49,8 @@ namespace CourierDTS.Features.Journeys
                 EndTime = TurkeyTime.Now,
                 ActualDistanceMeters = route.ActualDistanceMeters,
                 ArrivalLatitude = route.LastLatitude,
-                ArrivalLongitude = route.LastLongitude
+                ArrivalLongitude = route.LastLongitude,
+                CancelNotes = request.Notes
             }, cancellationToken: cancellationToken);
 
             _logger.LogInformation("Journey {JourneyId} cancelled (actual {ActualDistance}m)", request.JourneyId, route.ActualDistanceMeters);

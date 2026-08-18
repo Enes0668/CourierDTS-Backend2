@@ -49,5 +49,9 @@ namespace CourierDTS.Models
         public DateTime? EndTime { get; set; }
 
         public JourneyStatus Status { get; set; } = JourneyStatus.InProgress;
+
+        // Kurye "Rotayı İptal Et" derken yazdığı sebep - yalnızca Cancelled seferlerde
+        // dolu olur, Completed seferlerde anlamsız (bkz. CancelJourney).
+        public string? CancelNotes { get; set; }
     }
 }
